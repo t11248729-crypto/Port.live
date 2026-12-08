@@ -161,8 +161,9 @@ impl Pending {
         // since makes it now; one asking later finds it released.
         // One a draw of an earlier run asked for is made and kept, as if
         // asked for already ([`drawn_before`]).
-        let drawn = !self.computes() && drawn_before(&self.key);
-        let warming = !self.computes() && !drawn && self.asked.load(Ordering::Relaxed) == u64::MAX;
+        let drawn = !self.computes() && drawn_before(&self.key) && drawn_residency_ok();
+        let keep_warmed = !self.computes() && graphics_residency_ok();
+        let warming = !self.computes() && !drawn && !keep_warmed && self.asked.load(Ordering::Relaxed) == u64::MAX;
         let (mut made, passed) = super::blobs::unless_on_disk(warming, host);
         if passed {
             let released = {
@@ -186,7 +187,7 @@ impl Pending {
         if drawn && made.is_some() {
             KEPT_DRAWN.fetch_add(1, Ordering::Relaxed);
         }
-        let keep = made.is_none() || compute || drawn || {
+        let keep = made.is_none() || compute || drawn || keep_warmed || {
             let _queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
             let asked = self.asked.load(Ordering::Relaxed) != u64::MAX;
             if !asked {
@@ -345,19 +346,121 @@ static RELEASED: AtomicU64 = AtomicU64::new(0);
 /// earlier run asked for them ([`drawn_before`]).
 static KEPT_DRAWN: AtomicU64 = AtomicU64::new(0);
 
-/// `LARP_KEEP_DRAWN` (default on; `0` or `off` turns it off): the graphics
-/// pipelines draws ask for are listed on disk (`super::created::note_drawn`),
-/// and at the next start each listed one is kept once made instead of being
-/// released for its blob. Released, the first draw with it makes it again
-/// from the blob on the title's thread, 1.6 to 2 ms each, some 1,450 of
-/// them at a world's entry and at scene cuts (larp issue #51). Kept, each
-/// holds its driver code in memory for the run. Not part of the shader
+fn parse_env_bool(raw: Option<&str>, default: bool) -> bool {
+    let Some(t) = raw.map(str::trim) else {
+        return default;
+    };
+    if matches!(t.to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no") {
+        false
+    } else if matches!(t.to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes") {
+        true
+    } else {
+        default
+    }
+}
+
+fn env_bool_default(name: &str, default: bool) -> bool {
+    parse_env_bool(std::env::var(name).ok().as_deref(), default)
+}
+
+fn preload_only() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| env_bool_default("LARP_PRELOAD", false))
+}
+
+const GIB: u64 = 1024 * 1024 * 1024;
+const DRAWN_HEADROOM_MIN: u64 = 4 * GIB;
+const GRAPHICS_HEADROOM_MIN: u64 = 8 * GIB;
+
+fn check_commit_headroom(min_bytes: u64, interval_ms: u64, last_check_ms: &AtomicU64, paused: &AtomicBool, label: &str) -> bool {
+    let now = crate::host::now_ms();
+    let prev = last_check_ms.load(Ordering::Relaxed);
+    if prev != 0 && now < prev.saturating_add(interval_ms) {
+        return !paused.load(Ordering::Relaxed);
+    }
+    last_check_ms.store(now, Ordering::Relaxed);
+    let Some(headroom) = crate::host::commit_headroom_bytes() else {
+        return !paused.load(Ordering::Relaxed);
+    };
+    let low = headroom < min_bytes;
+    let was_paused = paused.swap(low, Ordering::Relaxed);
+    if low && !was_paused {
+        tracing::warn!(
+            headroom_mb = headroom >> 20,
+            required_mb = min_bytes >> 20,
+            kind = label,
+            "pipelines: Windows commit headroom is low; pausing graphics pipeline retention"
+        );
+    } else if !low && was_paused {
+        tracing::info!(
+            headroom_mb = headroom >> 20,
+            kind = label,
+            "pipelines: Windows commit headroom recovered; resuming graphics pipeline retention"
+        );
+    }
+    !low
+}
+
+fn drawn_residency_ok() -> bool {
+    static LAST_MS: AtomicU64 = AtomicU64::new(0);
+    static PAUSED: AtomicBool = AtomicBool::new(false);
+    if preload_only() {
+        return false;
+    }
+    check_commit_headroom(DRAWN_HEADROOM_MIN, 5_000, &LAST_MS, &PAUSED, "drawn")
+}
+
+/// `LARP_KEEP_GRAPHICS_PIPELINES` (`1` to enable; default off): keeps warmed
+/// graphics pipelines resident when Windows commit headroom is at least 8 GiB
+/// and `LARP_PRELOAD` is not active.
+pub(crate) fn keep_graphics() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = !preload_only() && env_bool_default("LARP_KEEP_GRAPHICS_PIPELINES", false);
+        if on {
+            let startup_gb = crate::host::commit_headroom_bytes().map_or(0, |b| b / GIB);
+            if startup_gb < 64 {
+                tracing::warn!(
+                    commit_headroom_gb = startup_gb,
+                    "pipelines: LARP_KEEP_GRAPHICS_PIPELINES is on with under 64 GiB commit headroom; retention pauses below 8 GiB"
+                );
+            } else {
+                tracing::info!(commit_headroom_gb = startup_gb, "pipelines: keeping warmed graphics pipelines resident (LARP_KEEP_GRAPHICS_PIPELINES)");
+            }
+        }
+        on
+    })
+}
+
+fn graphics_residency_ok() -> bool {
+    static LAST_MS: AtomicU64 = AtomicU64::new(0);
+    static PAUSED: AtomicBool = AtomicBool::new(false);
+    if !keep_graphics() {
+        return false;
+    }
+    check_commit_headroom(GRAPHICS_HEADROOM_MIN, 30_000, &LAST_MS, &PAUSED, "warmed")
+}
+
+/// `LARP_KEEP_DRAWN` / `LARP_KEEP_DRAWN_PIPELINES` (default on; `0` or `off`
+/// turns it off, also off under `LARP_PRELOAD=1`): the graphics pipelines draws
+/// ask for are listed on disk (`super::created::note_drawn`), and at the next
+/// start each listed one (plus any community manifest seed) is kept once made
+/// instead of being released for its blob. Released, the first draw with it
+/// makes it again from the blob on the title's thread, 1.6 to 2 ms each, some
+/// 1,450 of them at a world's entry and at scene cuts (larp issue #51). Kept,
+/// each holds its driver code in memory for the run. Not part of the shader
 /// cache's key: the translation does not change.
 fn keep_drawn() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var("LARP_KEEP_DRAWN").map_or(true, |v| v != "0" && !v.eq_ignore_ascii_case("off"));
-        tracing::info!(on, "pipelines: the ones draws asked for in earlier runs kept once made (LARP_KEEP_DRAWN)");
+        let on = !preload_only()
+            && env_bool_default("LARP_KEEP_DRAWN", true)
+            && env_bool_default("LARP_KEEP_DRAWN_PIPELINES", true);
+        tracing::info!(
+            on,
+            preload = preload_only(),
+            "pipelines: the ones draws asked for in earlier runs kept once made (LARP_KEEP_DRAWN / LARP_KEEP_DRAWN_PIPELINES)"
+        );
         on
     })
 }
@@ -583,7 +686,7 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
         start(p, REQUESTED);
         raise_maker(p);
         if !p.lasting()
-            && let Some(budget) = pipeline_wait_budget()
+            && let Some(budget) = effective_wait_budget()
         {
             wait_budgeted(p, frame, budget);
         } else if waits_for_all() {
@@ -617,6 +720,33 @@ fn pipeline_wait_budget() -> Option<Duration> {
         }
         budget
     })
+}
+
+const DEFAULT_ASYNC_WAIT_MS: u64 = 8;
+
+/// During active gameplay (`!holding_input()`), non-lasting graphics pipelines
+/// default to a bounded worker wait (`LARP_PIPELINE_ASYNC`, default on, 8 ms)
+/// unless `LARP_PIPELINE_WAIT_MS` overrides it or `LARP_PIPELINE_ASYNC=0`
+/// restores synchronous title-thread compilation.
+fn effective_wait_budget() -> Option<Duration> {
+    if let Some(explicit) = pipeline_wait_budget() {
+        return Some(explicit);
+    }
+    static ASYNC_ON: OnceLock<bool> = OnceLock::new();
+    let async_on = *ASYNC_ON.get_or_init(|| {
+        let on = env_bool_default("LARP_PIPELINE_ASYNC", true);
+        tracing::info!(
+            on,
+            budget_ms = DEFAULT_ASYNC_WAIT_MS,
+            "pipelines: non-lasting graphics pipelines use async worker budget in play (LARP_PIPELINE_ASYNC)"
+        );
+        on
+    });
+    if async_on && !holding_input() {
+        Some(Duration::from_millis(DEFAULT_ASYNC_WAIT_MS))
+    } else {
+        None
+    }
 }
 
 /// Whether a draw or dispatch whose pipeline is being made waits for it,
@@ -1142,6 +1272,105 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
     p
 }
 
+struct ManifestEntry {
+    listed: super::created::Listed,
+    variant: bool,
+    queued: bool,
+}
+
+struct ManifestWatch {
+    entries: Vec<ManifestEntry>,
+    by_hash: HashMap<String, Vec<usize>>,
+    seen: HashMap<String, Arc<Shader>>,
+}
+
+/// Called after a newly hashed shader container is registered in `SHADERS`.
+/// If all shaders for any community manifest recipe are now present, queues
+/// that pipeline (and its quad-mask variant if needed) proactively so even on
+/// a cold first run late/world-entry PSOs compile behind the startup screen.
+pub(crate) fn on_shader_seen(shader: &Arc<Shader>) {
+    static WATCH: OnceLock<Option<Mutex<ManifestWatch>>> = OnceLock::new();
+    let Some(watch) = WATCH
+        .get_or_init(|| {
+            let manifest_records = &super::manifest::seeded().records;
+            if manifest_records.is_empty() {
+                return None;
+            }
+            let with_variant = super::created::quads();
+            let mut parsed: Vec<(String, super::created::Listed)> = Vec::new();
+            let mut quad_targets: HashSet<String> = HashSet::new();
+            for (key, body) in manifest_records {
+                if let Some(item) = super::created::listed(body) {
+                    if with_variant.contains(key)
+                        && let Some(g) = item.graphics()
+                    {
+                        quad_targets.insert(g.target_set());
+                    }
+                    parsed.push((key.clone(), item));
+                }
+            }
+            if parsed.is_empty() {
+                return None;
+            }
+            let mut entries = Vec::with_capacity(parsed.len());
+            let mut by_hash: HashMap<String, Vec<usize>> = HashMap::new();
+            for (idx, (_key, item)) in parsed.into_iter().enumerate() {
+                for (_, hash) in &item.shaders {
+                    by_hash.entry(hash.clone()).or_default().push(idx);
+                }
+                let variant = item.graphics().is_some_and(|g| quad_targets.contains(&g.target_set()));
+                entries.push(ManifestEntry { listed: item, variant, queued: false });
+            }
+            Some(Mutex::new(ManifestWatch { entries, by_hash, seen: HashMap::new() }))
+        })
+        .as_ref()
+    else {
+        return;
+    };
+
+    let mut ready: Vec<(Vec<Arc<Shader>>, Option<Box<GraphicsState>>, bool)> = Vec::new();
+    {
+        let mut w = watch.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(indices) = w.by_hash.get(&shader.hash).cloned() else {
+            return;
+        };
+        w.seen.entry(shader.hash.clone()).or_insert_with(|| shader.clone());
+        let w = &mut *w;
+        for idx in indices {
+            let entry = &mut w.entries[idx];
+            if entry.queued {
+                continue;
+            }
+            if let Some(shaders) = entry
+                .listed
+                .shaders
+                .iter()
+                .map(|(stage, hash)| {
+                    w.seen.get(hash).map(|s| {
+                        if s.stage == *stage {
+                            s.clone()
+                        } else {
+                            super::shader_from_existing(stage, s)
+                        }
+                    })
+                })
+                .collect::<Option<Vec<_>>>()
+            {
+                entry.queued = true;
+                ready.push((shaders, entry.listed.graphics(), entry.variant));
+            }
+        }
+    }
+
+    for (shaders, graphics, variant) in ready {
+        let p = shared(Pending::new(shaders, graphics));
+        queue(&p);
+        if variant {
+            queue(&shared(Pending::quad_of(&p)));
+        }
+    }
+}
+
 /// Queues every pipeline the list of earlier runs names
 /// (`super::created`), on a thread of its own, and starts the progress
 /// ([`progress`]). The title creates its first pipelines in its first
@@ -1506,8 +1735,9 @@ fn wait(p: &Pending, frame: u64) {
 
 /// Waits up to `budget` per title frame (shared across all threads) for a
 /// worker to finish `p`, never calling `make_here()` on the title thread.
-fn wait_budgeted(p: &Pending, frame: u64, budget: Duration) {
+fn wait_budgeted(p: &Arc<Pending>, frame: u64, budget: Duration) {
     let _zone = larp_tracy::zone!("pipeline: budgeted worker wait");
+    bump(p);
     static SPENT: Mutex<(u64, Duration)> = Mutex::new((u64::MAX, Duration::ZERO));
     run_with_frame_budget(&SPENT, budget, frame, |left| {
         until_made(p, left);
@@ -2072,5 +2302,17 @@ mod tests {
         // A title thread claimed `a` meanwhile: passed over.
         a.queue_state.store(MAKING, Ordering::Relaxed);
         assert_eq!(drained(&mut queue, true), named(&[("c", false), ("b", true)]));
+    }
+
+    #[test]
+    fn env_bool_parses_with_default_fallback() {
+        assert!(parse_env_bool(None, true));
+        assert!(!parse_env_bool(None, false));
+        assert!(!parse_env_bool(Some(" off "), true));
+        assert!(!parse_env_bool(Some("0"), true));
+        assert!(parse_env_bool(Some(" ON "), false));
+        assert!(parse_env_bool(Some("1"), false));
+        assert!(parse_env_bool(Some("unexpected"), true));
+        assert!(!parse_env_bool(Some("unexpected"), false));
     }
 }

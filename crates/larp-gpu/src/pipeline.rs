@@ -99,22 +99,43 @@ fn shader(stage: &'static str, bytes: &[u8]) -> Arc<Shader> {
 
 /// `full` was computed from these bytes, not from a pipeline's short recorded name.
 fn shader_hashed(stage: &'static str, bytes: &[u8], full: blake3::Hash) -> Arc<Shader> {
-    let mut shaders = SHADERS.lock().unwrap_or_else(|e| e.into_inner());
-    shaders
-        .get_or_insert_with(HashMap::new)
-        .entry(*full.as_bytes())
-        .or_insert_with(|| {
-            KEPT[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            KEPT[1].fetch_add(bytes.len() as u64, std::sync::atomic::Ordering::Relaxed);
-            Arc::new(Shader {
-                stage,
-                hash: full.to_hex()[..16].to_owned(),
-                container: bytes.to_vec(),
-                translated: OnceLock::new(),
-                quad: OnceLock::new(),
+    let (shader, inserted) = {
+        let mut shaders = SHADERS.lock().unwrap_or_else(|e| e.into_inner());
+        let map = shaders.get_or_insert_with(HashMap::new);
+        let mut inserted = false;
+        let shader = map
+            .entry(*full.as_bytes())
+            .or_insert_with(|| {
+                inserted = true;
+                KEPT[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                KEPT[1].fetch_add(bytes.len() as u64, std::sync::atomic::Ordering::Relaxed);
+                Arc::new(Shader {
+                    stage,
+                    hash: full.to_hex()[..16].to_owned(),
+                    container: bytes.to_vec(),
+                    translated: OnceLock::new(),
+                    quad: OnceLock::new(),
+                })
             })
-        })
-        .clone()
+            .clone();
+        (shader, inserted)
+    };
+    if inserted {
+        make::on_shader_seen(&shader);
+    }
+    shader
+}
+
+/// Reuses an existing container's bytes under a specific stage label if a
+/// manifest record references it under that stage.
+fn shader_from_existing(stage: &'static str, existing: &Arc<Shader>) -> Arc<Shader> {
+    Arc::new(Shader {
+        stage,
+        hash: existing.hash.clone(),
+        container: existing.container.clone(),
+        translated: OnceLock::new(),
+        quad: OnceLock::new(),
+    })
 }
 
 /// A translated shader and the console resources its code reads.
@@ -950,6 +971,12 @@ mod blobs;
 mod created;
 pub(crate) mod host;
 mod make;
+mod manifest;
+
+pub use manifest::{
+    ManifestStats, export_from_cache as export_pso_manifest, inspect_file as inspect_pso_manifest,
+    merge_files as merge_pso_manifests,
+};
 
 /// Has the blobs' writer append to the lists of the title's creations
 /// (`blobs::save_soon`); called by the host's sweep.

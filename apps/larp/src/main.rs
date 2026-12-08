@@ -138,6 +138,39 @@ enum Command {
     /// Bundle the latest logs and settings into a `.zip` with the Windows
     /// username stripped out for safe bug reports.
     ZipLogs,
+    /// Export a zero-bytecode PSO metadata manifest (`pso-manifest.bin`) from
+    /// your local `cache/pipelines` folder for sharing or first-launch seeding.
+    ExportPsoManifest {
+        /// Path to `cache/pipelines` (defaults to `LARP_PIPELINE_CACHE_DIR` or
+        /// `<LARP_CACHE_DIR>/pipelines`).
+        #[arg(long)]
+        cache_dir: Option<PathBuf>,
+        /// Output manifest file path.
+        #[arg(long, short, default_value = "pso-manifest.bin")]
+        out: PathBuf,
+        /// Include only records whose keys appear in `drawn`, `dispatched`, or
+        /// `quads` (smaller bundle for community sharing).
+        #[arg(long)]
+        used_only: bool,
+    },
+    /// Merge multiple players' `pso-manifest.bin` exports into a ranked
+    /// community PSO bundle.
+    MergePsoManifests {
+        /// Input `pso-manifest.bin` files to merge.
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        /// Output merged manifest file path.
+        #[arg(long, short, default_value = "pso-manifest.bin")]
+        out: PathBuf,
+        /// Maximum number of ranked `drawn` graphics PSO keys to retain.
+        #[arg(long, default_value_t = 12_000)]
+        cap: usize,
+    },
+    /// Inspect and verify a `pso-manifest.bin` file.
+    InspectPsoManifest {
+        /// Path to the manifest file.
+        file: PathBuf,
+    },
     /// Inspect or set NVIDIA's shader heap (driver setting `0x001ABC0F`) to
     /// 1024 or 2048 MiB to prevent `0x887A0005` Device Lost crashes.
     #[cfg(windows)]
@@ -231,6 +264,33 @@ fn main() -> Result<()> {
         }
         Command::Config => show_config(),
         Command::ZipLogs => ziplogs::run(),
+        Command::ExportPsoManifest {
+            cache_dir,
+            out,
+            used_only,
+        } => {
+            let dir = match cache_dir {
+                Some(d) => d,
+                None => std::env::var_os("LARP_PIPELINE_CACHE_DIR")
+                    .filter(|v| !v.is_empty())
+                    .map(PathBuf::from)
+                    .map(Ok)
+                    .unwrap_or_else(|| larp_core::Config::load()?.cache_subdir("pipelines"))?,
+            };
+            let stats = larp_hle::modules::d3d12x::export_pso_manifest(&dir, &out, used_only)?;
+            print_manifest_stats("exported", &out, stats);
+            Ok(())
+        }
+        Command::MergePsoManifests { inputs, out, cap } => {
+            let stats = larp_hle::modules::d3d12x::merge_pso_manifests(&inputs, &out, cap)?;
+            print_manifest_stats("merged", &out, stats);
+            Ok(())
+        }
+        Command::InspectPsoManifest { file } => {
+            let stats = larp_hle::modules::d3d12x::inspect_pso_manifest(&file)?;
+            print_manifest_stats("verified", &file, stats);
+            Ok(())
+        }
         #[cfg(windows)]
         Command::NvProfile { mb, remove, exes } => {
             let own = std::env::current_exe()
@@ -246,6 +306,18 @@ fn main() -> Result<()> {
             }
         }
     }
+}
+
+fn print_manifest_stats(action: &str, path: &std::path::Path, stats: larp_hle::modules::d3d12x::ManifestStats) {
+    println!(
+        "pso-manifest {action}: {} ({} bytes) — drawn={}, dispatched={}, quads={}, records={}",
+        path.display(),
+        stats.file_bytes,
+        stats.drawn,
+        stats.dispatched,
+        stats.quads,
+        stats.records
+    );
 }
 
 fn show_config() -> Result<()> {

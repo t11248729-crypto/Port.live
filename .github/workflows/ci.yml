@@ -1,0 +1,59 @@
+name: Windows CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain from rust-toolchain.toml
+        uses: dtolnay/rust-toolchain@master
+
+      - name: Verify MSVC and Windows SDK dxc.exe
+        shell: pwsh
+        run: |
+          $dxc = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\dxc.exe" -ErrorAction SilentlyContinue |
+            Sort-Object FullName |
+            Select-Object -Last 1 -ExpandProperty FullName
+          if (-not $dxc) {
+            Write-Error "dxc.exe not found in Windows Kits"
+            exit 1
+          }
+          Write-Host "Using dxc.exe: $dxc"
+          echo "DXC=$dxc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run workspace unit tests
+        run: cargo test --workspace
+
+      - name: Build release binary
+        run: cargo build --release -p larp
+
+      - name: Stage release artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/shader-replace | Out-Null
+          Copy-Item target/release/larp.exe dist/larp.exe
+          if (Test-Path target/shader-replace) {
+            Copy-Item target/shader-replace/* dist/shader-replace/ -Recurse
+          }
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: larp-windows-x64
+          path: dist/
+          retention-days: 14

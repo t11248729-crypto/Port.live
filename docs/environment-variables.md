@@ -11,6 +11,9 @@
 | `larp.exe nv-profile --mb 2048` *(or `1024`)* | Creates/updates the `"Larp (shader heap)"` NVIDIA driver profile (run from **Administrator** PowerShell/CMD). |
 | `larp.exe nv-profile --remove` | Removes the `"Larp (shader heap)"` NVIDIA profile (requires Administrator). |
 | `larp.exe zip-logs` | Bundles `logs/*.log`, `options.ini`, `controls.ini`, `crashes.log`, and `settings.ini` into `Larp\logs\larp-logs-<timestamp>.zip` with your Windows username stripped out. |
+| `larp.exe export-pso-manifest [--cache-dir <dir>] [-o pso-manifest.bin] [--used-only]` | Exports a zero-bytecode PSO metadata manifest (`drawn`, `dispatched`, `quads`, and creation recipes—never `created-shaders.bin`) for community sharing or first-launch seeding. |
+| `larp.exe merge-pso-manifests <in1> <in2> ... [-o pso-manifest.bin] [--cap 12000]` | Merges multiple players' `pso-manifest.bin` files, ranking `drawn` graphics PSOs by vote count across submissions. |
+| `larp.exe inspect-pso-manifest <file>` | Verifies a `pso-manifest.bin` checksum and prints its entry counts. |
 | `larp.exe config` | Displays active `LARP_GAME_DIR`, `LARP_CACHE_DIR`, and `LARP_DATA_DIR` paths. |
 
 ---
@@ -54,7 +57,10 @@ Set these in `Larp\bin\launch.ps1` (or in your shell before running `larp.exe ru
 | `LARP_LEAVE_OUT` | `<hash1>,<hash2>` | unset | Comma-separated 16-hex-char shader hashes whose pipelines should be skipped. |
 | `LARP_AMD_LEAVE_OUT` | `default`, `off`, `on`, `default,<hash>,...` | `default` | AMD cards only. `default`: mesh program `06a8af4c912176a2` is skipped on an RX 9000 card (known by its PCI device id 0x75xx; the driver loses the device at its dispatch), drawn on other cards. `off` draws it. `on` skips it on any AMD card (RX 7000 testers). Hashes add programs, e.g. `default,4cc64e0e379e2541` (the mesh program of a second crash record). The start log says which pipelines are left out and why. |
 | `LARP_PRELOAD_THREADS` | `low`, `medium`, `high`, `max`, `<1..32>` | 75% of the logical processors (2 to 24), at most 8 on AMD | Worker thread count for background shader/pipeline compilation. The AMD cap of 8 is there because `amdxc64` crashed under parallel load; a value here (also `compile_threads` in `options.ini`, `max` by default in the larp-amd package) wins over it. |
-| `LARP_PIPELINE_WAIT_MS` | `<ms>` (e.g. `8`) | `0` (off) | Opt-in per-frame wait budget (ms) for non-lasting graphics pipelines to eliminate shader-compilation hitches while driving. |
+| `LARP_PIPELINE_WAIT_MS` | `<ms>` (e.g. `8`) | unset (8 ms async in play via `LARP_PIPELINE_ASYNC`) | Per-frame wait budget (ms) for non-lasting graphics pipelines. Overrides the default `8 ms` `LARP_PIPELINE_ASYNC` budget when set to `> 0`. |
+| `LARP_PIPELINE_ASYNC` | `0`, `1` | `1` (on) | Once in play (`!holding_input()`), gives background workers an `8 ms` frame budget for non-lasting graphics pipelines instead of compiling synchronously on the render thread. Set `0` to restore synchronous waiting. |
+| `LARP_PSO_MANIFEST` | `<path>`, `0`/`off` | auto (`<pipeline_cache>\pso-manifest.bin` or `<exe_dir>\pso-manifest.bin`) | Loads a zero-bytecode `VICPMNF1` PSO manifest to seed `drawn`, `dispatched`, `quads`, and proactive creation recipes from launch #1. Set `0` or `off` to disable. |
+| `LARP_DRAWN_CAP` | `1000..64000` | `6000` (`12000` on >= 28 GiB RAM or with `LARP_KEEP_GRAPHICS_PIPELINES=1`) | Maximum number of drawn graphics PSO keys retained resident across local history + seeded manifest. |
 | `LARP_LANGUAGE` | `auto`, `en`, `de`, `fr`, `pl`, `tr`, `zh-CN`, `zh-TW` | `auto` (OS UI) | UI/overlay/CLI language (also switchable live in the `F10` menu or via `--lang`). |
 | `LARP_DSTORAGE_WORKERS` | `<1..64>` | logical cores | Worker thread count for DirectStorage decompression. |
 | `LARP_DSTORAGE_FILE_READS` | `<1..64>` | worker count | Caps simultaneous DirectStorage archive reads independently of decompression. Try `2` for a game installed on a slow SSD or hard disk. |

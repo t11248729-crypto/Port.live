@@ -54,21 +54,22 @@ use windows::core::PCSTR;
 use super::Shader;
 use super::host::GraphicsState;
 
-const FILE: &str = "created-pipelines.bin";
-const TAG: &[u8; 8] = b"VICPSOS1";
+pub(crate) const FILE: &str = "created-pipelines.bin";
+pub(crate) const TAG: &[u8; 8] = b"VICPSOS1";
 /// The containers of the listed creations' shaders, each behind its length.
 const SHADERS_FILE: &str = "created-shaders.bin";
 const SHADERS_TAG: &[u8; 8] = b"VICPSHD1";
 /// The keys of the pipelines a draw asked a quad mask variant of, a line each.
-const QUADS_FILE: &str = "quad-pipelines.txt";
+pub(crate) const QUADS_FILE: &str = "quad-pipelines.txt";
 /// The keys of the graphics pipelines a draw asked for, a line each
 /// ([`note_drawn`]): the next start keeps them once made (`make::drawn_before`).
 /// A line is the key and the session it was last drawn in (`<key> <session>`);
 /// a line of the first builds has the key alone ([`drawn_list`]).
-const DRAWN_FILE: &str = "drawn-pipelines.txt";
-/// The most entries the drawn list keeps, the most recently drawn first: each
-/// kept pipeline holds its driver code in memory for the run (some 150 to 200
-/// KB of the host's and 70 KB of the card's each, measured on an RX 7800 XT).
+pub(crate) const DRAWN_FILE: &str = "drawn-pipelines.txt";
+/// The most entries the drawn list keeps by default, the most recently drawn
+/// first: each kept pipeline holds its driver code in memory for the run
+/// (some 150 to 200 KB of the host's and 70 KB of the card's each, measured on
+/// an RX 7800 XT).
 const DRAWN_CAP: usize = 6000;
 /// Sessions an entry of the drawn list stays without being drawn again.
 const DRAWN_AGE: u32 = 10;
@@ -76,7 +77,7 @@ const DRAWN_AGE: u32 = 10;
 /// ([`note_dispatched`]): a `drawn` hold makes those first
 /// (`make::hold_drawn`). Appended to, never aged or capped: the title's
 /// compute pipelines are one set of some 2,700, all created before its world.
-const DISPATCHED_FILE: &str = "dispatched-pipelines.txt";
+pub(crate) const DISPATCHED_FILE: &str = "dispatched-pipelines.txt";
 
 /// The stages a record names, by their number in it.
 const STAGES: [&str; 8] = ["vertex", "pixel", "domain", "hull", "geometry", "compute", "amplification", "mesh"];
@@ -482,26 +483,84 @@ impl<'a> ListedShaders<'a> {
 }
 
 /// The keys of the pipelines a draw of some run asked a quad mask variant
-/// of.
+/// of (local file unioned with any loaded PSO manifest).
 pub(crate) fn quads() -> HashSet<String> {
-    let Some(dir) = super::blobs::dir() else { return HashSet::new() };
-    let listed = std::fs::read_to_string(dir.join(QUADS_FILE)).unwrap_or_default();
-    listed.lines().filter(|l| !l.is_empty()).map(str::to_owned).collect()
+    let mut set: HashSet<String> = super::blobs::dir()
+        .map(|dir| std::fs::read_to_string(dir.join(QUADS_FILE)).unwrap_or_default())
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+        .collect();
+    for key in &super::manifest::seeded().quads {
+        set.insert(key.clone());
+    }
+    set
 }
 
 /// The keys of the compute pipelines a dispatch of some run asked for
-/// ([`DISPATCHED_FILE`]).
+/// ([`DISPATCHED_FILE`], unioned with any loaded PSO manifest).
 pub(crate) fn dispatched() -> HashSet<String> {
-    let Some(dir) = super::blobs::dir() else { return HashSet::new() };
-    let listed = std::fs::read_to_string(dir.join(DISPATCHED_FILE)).unwrap_or_default();
-    listed.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect()
+    let mut set: HashSet<String> = super::blobs::dir()
+        .map(|dir| std::fs::read_to_string(dir.join(DISPATCHED_FILE)).unwrap_or_default())
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+        .collect();
+    for key in &super::manifest::seeded().dispatched {
+        set.insert(key.clone());
+    }
+    set
+}
+
+fn drawn_cap() -> usize {
+    static CAP: OnceLock<usize> = OnceLock::new();
+    *CAP.get_or_init(|| {
+        if let Some(n) = std::env::var("LARP_DRAWN_CAP")
+            .ok()
+            .and_then(|v| v.trim().parse::<usize>().ok())
+        {
+            return n.clamp(1000, 64_000);
+        }
+        if super::make::keep_graphics() || crate::host::total_physical_ram().is_some_and(|b| b >= 28 << 30) {
+            12_000
+        } else {
+            DRAWN_CAP
+        }
+    })
+}
+
+/// Merges local drawn entries with community manifest `drawn` keys without
+/// overflowing `cap` (local entries keep priority; manifest fills remaining slots).
+pub(crate) fn merge_drawn_with_manifest(
+    local: Vec<(String, u32)>,
+    manifest: &[(String, u32)],
+    cap: usize,
+) -> Vec<(String, u32)> {
+    let mut seen: HashSet<String> = local.iter().map(|(k, _)| k.clone()).collect();
+    let mut merged = local;
+    merged.truncate(cap);
+    for (key, _) in manifest {
+        if merged.len() >= cap {
+            break;
+        }
+        if seen.insert(key.clone()) {
+            merged.push((key.clone(), 0));
+        }
+    }
+    merged
 }
 
 /// The keys of the graphics pipelines a draw of an earlier run asked for
-/// and the list keeps ([`drawn_kept`]), and this session's number.
+/// and the list keeps ([`drawn_kept`]), seeded with any loaded PSO manifest,
+/// and this session's number.
 pub(crate) fn drawn() -> (HashSet<String>, u32) {
     let (kept, session) = drawn_kept();
-    (kept.iter().map(|(key, _)| key.clone()).collect(), *session)
+    let merged = merge_drawn_with_manifest(kept.clone(), &super::manifest::seeded().drawn, drawn_cap());
+    (merged.into_iter().map(|(key, _)| key).collect(), *session)
 }
 
 /// The drawn list as this run reads it once ([`drawn_list`] of
@@ -513,7 +572,7 @@ fn drawn_kept() -> &'static (Vec<(String, u32)>, u32) {
         let text = super::blobs::dir()
             .and_then(|dir| std::fs::read_to_string(dir.join(DRAWN_FILE)).ok())
             .unwrap_or_default();
-        drawn_list(&text, DRAWN_CAP, DRAWN_AGE)
+        drawn_list(&text, drawn_cap(), DRAWN_AGE)
     })
 }
 
@@ -524,7 +583,7 @@ fn drawn_kept() -> &'static (Vec<(String, u32)>, u32) {
 /// lines). A line without a number (of the first builds) counts as this
 /// session's; a line a kill cut short is a key no pipeline has, kept until
 /// it ages.
-fn drawn_list(text: &str, cap: usize, age: u32) -> (Vec<(String, u32)>, u32) {
+pub(crate) fn drawn_list(text: &str, cap: usize, age: u32) -> (Vec<(String, u32)>, u32) {
     let lines: Vec<(&str, Option<u32>)> = text
         .lines()
         .filter_map(|line| {
@@ -649,7 +708,7 @@ impl<'a> Reader<'a> {
 }
 
 /// One record's body.
-fn listed(body: &[u8]) -> Option<Listed> {
+pub(crate) fn listed(body: &[u8]) -> Option<Listed> {
     let mut at = Reader(body);
     let mut shaders = Vec::new();
     for _ in 0..at.u8()? {
@@ -671,29 +730,51 @@ fn listed(body: &[u8]) -> Option<Listed> {
     Some(Listed { shaders, state })
 }
 
-/// The records of a file's bytes, and the length up to the last whole one
-/// (0 for a file of another tag, or none).
-fn parse(bytes: &[u8]) -> (Vec<Listed>, u64) {
+/// The records of a file's bytes with their raw record bodies, and the length
+/// up to the last whole one (0 for a file of another tag, or none).
+pub(crate) fn parse_raw(bytes: &[u8]) -> (Vec<(Listed, &[u8])>, u64) {
     let mut records = Vec::new();
     if !bytes.starts_with(TAG) {
         return (records, 0);
     }
     let mut at = Reader(&bytes[TAG.len()..]);
     let mut whole = TAG.len();
-    while let Some(record) = at.u32().and_then(|len| Some((len, at.bytes(len as usize)?))).and_then(|(len, body)| {
-        listed(body).map(|l| (len, l))
-    }) {
-        whole += 4 + record.0 as usize;
-        records.push(record.1);
+    while let Some((len, body, item)) = at
+        .u32()
+        .and_then(|len| Some((len, at.bytes(len as usize)?)))
+        .and_then(|(len, body)| listed(body).map(|l| (len, body, l)))
+    {
+        whole += 4 + len as usize;
+        records.push((item, body));
     }
     (records, whole as u64)
 }
 
-/// Every creation the file holds; empty with no cache
-/// folder or no file.
+/// The records of a file's bytes, and the length up to the last whole one
+/// (0 for a file of another tag, or none).
+fn parse(bytes: &[u8]) -> (Vec<Listed>, u64) {
+    let (raw, whole) = parse_raw(bytes);
+    (raw.into_iter().map(|(item, _)| item).collect(), whole)
+}
+
+/// Every creation the local cache or loaded PSO manifest holds.
 pub(crate) fn list() -> Vec<Listed> {
-    let Some(dir) = super::blobs::dir() else { return Vec::new() };
-    parse(&std::fs::read(dir.join(FILE)).unwrap_or_default()).0
+    let mut records = super::blobs::dir()
+        .map(|dir| parse(&std::fs::read(dir.join(FILE)).unwrap_or_default()).0)
+        .unwrap_or_default();
+    let manifest_records = &super::manifest::seeded().records;
+    if manifest_records.is_empty() {
+        return records;
+    }
+    let mut seen: HashSet<String> = records.iter().map(Listed::key).collect();
+    for (key, body) in manifest_records {
+        if seen.insert(key.clone())
+            && let Some(item) = listed(body)
+        {
+            records.push(item);
+        }
+    }
+    records
 }
 
 #[cfg(test)]
@@ -968,5 +1049,13 @@ mod tests {
             assert_eq!(expected.get_or_insert(digest), &digest);
             println!("listed resolver cached={fast} records={} references={used} containers={} ms={:.2}", recipes.len(), stored.0.len(), began.elapsed().as_secs_f64() * 1000.0);
         }
+    }
+
+    #[test]
+    fn manifest_seeds_drawn_without_overwriting_local_or_exceeding_cap() {
+        let local = vec![("k1".to_owned(), 4), ("k2".to_owned(), 3)];
+        let manifest = vec![("k2".to_owned(), 99), ("k3".to_owned(), 50), ("k4".to_owned(), 10)];
+        let merged = merge_drawn_with_manifest(local, &manifest, 3);
+        assert_eq!(merged, vec![("k1".to_owned(), 4), ("k2".to_owned(), 3), ("k3".to_owned(), 0)]);
     }
 }
