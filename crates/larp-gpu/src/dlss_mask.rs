@@ -5,11 +5,11 @@
 //! The two inputs have different meanings in FidelityFX (reactive marks
 //! particles and fast-changing pixels; transparency/composition marks glass and
 //! reflective surfaces), so each is scaled by a tunable weight
-//! (`LARP_DLSS_REACTIVE_WEIGHT`, default `1.0`; `LARP_DLSS_TC_WEIGHT`, default
+//! (`PORT_DLSS_REACTIVE_WEIGHT`, default `1.0`; `PORT_DLSS_TC_WEIGHT`, default
 //! `0.7`) and merged as `max(saturate(reactive * w_r), saturate(tc * w_tc))`
 //! in one compute dispatch at render resolution.
 //!
-//! `LARP_DLSS_MASK=0` disables the pass for A/B comparison.
+//! `PORT_DLSS_MASK=0` disables the pass for A/B comparison.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
@@ -83,18 +83,18 @@ fn parse_weight(value: Option<&str>, default: f32) -> f32 {
         .unwrap_or(default)
 }
 
-/// Whether combining and passing `DLSS.Input.Bias.Current.Color.Mask` is enabled (`LARP_DLSS_MASK`, on by default).
+/// Whether combining and passing `DLSS.Input.Bias.Current.Color.Mask` is enabled (`PORT_DLSS_MASK`, on by default).
 pub(crate) fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| parse_enabled(std::env::var("LARP_DLSS_MASK").ok().as_deref()))
+    *ON.get_or_init(|| parse_enabled(std::env::var("PORT_DLSS_MASK").ok().as_deref()))
 }
 
 fn weights() -> (f32, f32) {
     static WEIGHTS: OnceLock<(f32, f32)> = OnceLock::new();
     *WEIGHTS.get_or_init(|| {
         (
-            parse_weight(std::env::var("LARP_DLSS_REACTIVE_WEIGHT").ok().as_deref(), DEFAULT_REACTIVE_WEIGHT),
-            parse_weight(std::env::var("LARP_DLSS_TC_WEIGHT").ok().as_deref(), DEFAULT_TC_WEIGHT),
+            parse_weight(std::env::var("PORT_DLSS_REACTIVE_WEIGHT").ok().as_deref(), DEFAULT_REACTIVE_WEIGHT),
+            parse_weight(std::env::var("PORT_DLSS_TC_WEIGHT").ok().as_deref(), DEFAULT_TC_WEIGHT),
         )
     })
 }

@@ -1,5 +1,5 @@
-//! Intel XeSS frame generation (`LARP_XESS_FG=<2..4>`, the multiplier: 2x to 4x, within what the card offers) from
-//! Intel's `libxess_fg.dll` and `libxell.dll` in `LARP_XESS_PATH`. Unlike [`crate::dlssfg`], whose own pacer shows
+//! Intel XeSS frame generation (`PORT_XESS_FG=<2..4>`, the multiplier: 2x to 4x, within what the card offers) from
+//! Intel's `libxess_fg.dll` and `libxell.dll` in `PORT_XESS_PATH`. Unlike [`crate::dlssfg`], whose own pacer shows
 //! the frames it generates, XeSS FG is a swap chain: Intel's proxy is made in place of ours ([`swap_chain`]) and
 //! generates and paces the frames itself at each present. It needs Intel's latency library (XeLL) beside it, whose
 //! markers carry each frame's present id.
@@ -141,10 +141,10 @@ struct Api {
 static API: OnceLock<Result<Api, String>> = OnceLock::new();
 static VERSION: OnceLock<String> = OnceLock::new();
 
-/// The multiplier asked for (`LARP_XESS_FG`: 2 to 4; anything else: off).
+/// The multiplier asked for (`PORT_XESS_FG`: 2 to 4; anything else: off).
 fn asked() -> u32 {
     static ASKED: OnceLock<u32> = OnceLock::new();
-    *ASKED.get_or_init(|| std::env::var("LARP_XESS_FG").ok().and_then(|v| v.trim().trim_end_matches(['x', 'X']).parse().ok()).filter(|n| (2..=4).contains(n)).unwrap_or(0))
+    *ASKED.get_or_init(|| std::env::var("PORT_XESS_FG").ok().and_then(|v| v.trim().trim_end_matches(['x', 'X']).parse().ok()).filter(|n| (2..=4).contains(n)).unwrap_or(0))
 }
 
 /// XeSS frame generation is asked for in this run (the upscaler dispatch then gathers its inputs).
@@ -169,7 +169,7 @@ pub(crate) fn status() -> Option<(String, u32)> {
 
 fn load() -> Result<Api, String> {
     use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW};
-    let dir = std::env::var("LARP_XESS_PATH").ok().filter(|p| !p.trim().is_empty()).ok_or("LARP_XESS_PATH unset")?;
+    let dir = std::env::var("PORT_XESS_PATH").ok().filter(|p| !p.trim().is_empty()).ok_or("PORT_XESS_PATH unset")?;
     let open = |name: &str| -> Result<_, String> {
         let path = format!(r"{}\{name}", dir.trim_end_matches(['\\', '/']));
         let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();

@@ -1,7 +1,7 @@
 //! Our own compiled shaders in place of the translator's output, chosen by
 //! the title program's hash (the binding contract: `shaders/replace/README.md`).
 //!
-//! The folder ([`folder`]) is `LARP_SHADER_REPLACE=<folder>` when that is
+//! The folder ([`folder`]) is `PORT_SHADER_REPLACE=<folder>` when that is
 //! set, else the first that exists of `shader-replace` in the executable's
 //! folder (a distribution's layout) and `..\..\shader-replace` from it (the
 //! build tree: the executable is `target\<target>\<profile>\larp.exe`,
@@ -198,11 +198,11 @@ fn files() -> &'static HashMap<(String, &'static str), File> {
     FOLDER.get().and_then(|f| f.as_ref().ok()).expect("shader_replace::open succeeded at the start")
 }
 
-/// The replacements' folder: `LARP_SHADER_REPLACE` when set, else the
+/// The replacements' folder: `PORT_SHADER_REPLACE` when set, else the
 /// first that exists of `<executable's folder>\shader-replace` and
 /// `<executable's folder>\..\..\shader-replace`.
 fn folder() -> Result<PathBuf, String> {
-    if let Some(dir) = std::env::var_os("LARP_SHADER_REPLACE") {
+    if let Some(dir) = std::env::var_os("PORT_SHADER_REPLACE") {
         return Ok(PathBuf::from(dir));
     }
     let exe = std::env::current_exe()
@@ -213,7 +213,7 @@ fn folder() -> Result<PathBuf, String> {
     looked.iter().find(|d| d.is_dir()).cloned().ok_or_else(|| {
         let looked: Vec<String> = looked.iter().map(|d| d.display().to_string()).collect();
         format!(
-            "no replacement shaders: none of these folders exists: {} (LARP_SHADER_REPLACE=<folder> names another)",
+            "no replacement shaders: none of these folders exists: {} (PORT_SHADER_REPLACE=<folder> names another)",
             looked.join(", ")
         )
     })

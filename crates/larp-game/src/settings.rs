@@ -233,7 +233,7 @@ pub const SETTINGS: &[Setting] = &[
             c("zh-TW", 6.0),
         ],
         when: When::Now,
-        env: Some("LARP_LANGUAGE"),
+        env: Some("PORT_LANGUAGE"),
     },
     Setting {
         key: "resolution",
@@ -260,7 +260,7 @@ pub const SETTINGS: &[Setting] = &[
             c("1280x720", size(1280, 720)),
         ],
         when: When::Start("the title makes its window and back buffers at this size once, at start"),
-        env: Some("LARP_RESOLUTION"),
+        env: Some("PORT_RESOLUTION"),
     },
     Setting {
         key: "frame_rate",
@@ -273,7 +273,7 @@ pub const SETTINGS: &[Setting] = &[
         target: field(0x660, Kind::U32),
         choices: &[c("30", 30.0), c("40", 40.0), c("60", 60.0)],
         when: When::Now,
-        env: Some("LARP_FRAME_RATE"),
+        env: Some("PORT_FRAME_RATE"),
     },
     Setting {
         key: "upscaler",
@@ -283,7 +283,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::Upscaler,
         choices: &[c("off", 0.0), c("dlss", 1.0), c("fsr", 2.0)],
         when: When::Reset,
-        env: Some("LARP_UPSCALER"),
+        env: Some("PORT_UPSCALER"),
     },
     Setting {
         key: "upscaler_mode",
@@ -299,7 +299,7 @@ pub const SETTINGS: &[Setting] = &[
             c("ultra performance", 1.0 / 3.0),
         ],
         when: When::Reset,
-        env: Some("LARP_UPSCALER_SCALE"),
+        env: Some("PORT_UPSCALER_SCALE"),
     },
     Setting {
         key: "upscaler_sharpening",
@@ -321,7 +321,7 @@ pub const SETTINGS: &[Setting] = &[
             c("1", 1.0),
         ],
         when: When::Now,
-        env: Some("LARP_SHARPENING"),
+        env: Some("PORT_SHARPENING"),
     },
     Setting {
         key: "exposure",
@@ -345,7 +345,7 @@ pub const SETTINGS: &[Setting] = &[
             c("+2.0", 2.0),
         ],
         when: When::Now,
-        env: Some("LARP_EXPOSURE"),
+        env: Some("PORT_EXPOSURE"),
     },
     Setting {
         key: "borderless",
@@ -355,7 +355,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::Borderless,
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Now,
-        env: Some("LARP_BORDERLESS"),
+        env: Some("PORT_BORDERLESS"),
     },
     Setting {
         key: "frame_generation",
@@ -365,7 +365,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::FrameGeneration,
         choices: &[c("off", 0.0), c("2x", 1.0), c("3x", 2.0), c("4x", 3.0)],
         when: When::Now,
-        env: Some("LARP_FRAME_GENERATION"),
+        env: Some("PORT_FRAME_GENERATION"),
     },
     Setting {
         key: "frame_generator",
@@ -375,7 +375,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::FrameGenerator,
         choices: &[c("dlss", 1.0), c("fsr", 2.0)],
         when: When::Now,
-        env: Some("LARP_FRAME_GENERATOR"),
+        env: Some("PORT_FRAME_GENERATOR"),
     },
     Setting {
         key: "reflex",
@@ -385,7 +385,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::Reflex,
         choices: &[c("off", 0.0), c("on", 1.0), c("boost", 2.0)],
         when: When::Now,
-        env: Some("LARP_REFLEX"),
+        env: Some("PORT_REFLEX"),
     },
     Setting {
         key: "antilag2",
@@ -395,7 +395,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::AntiLag2,
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Now,
-        env: Some("LARP_ANTILAG2"),
+        env: Some("PORT_ANTILAG2"),
     },
     Setting {
         key: "texture_detail",
@@ -405,7 +405,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::TextureDetail,
         choices: &[c("full", 0.0), c("1 level down", 1.0), c("2 levels down", 2.0)],
         when: When::Now,
-        env: Some("LARP_TEXTURE_DETAIL"),
+        env: Some("PORT_TEXTURE_DETAIL"),
     },
     Setting {
         key: "first_person",
@@ -415,7 +415,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::FirstPerson,
         choices: SWITCH,
         when: When::Now,
-        env: Some("LARP_FIRST_PERSON"),
+        env: Some("PORT_FIRST_PERSON"),
     },
     Setting {
         key: "darner_mouse",
@@ -425,7 +425,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::DarnerMouse,
         choices: SWITCH,
         when: When::Now,
-        env: Some("LARP_MNK"),
+        env: Some("PORT_MNK"),
     },
     Setting {
         key: "scaling_mode",
@@ -454,7 +454,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "taa",
         page: Page::Picture,
         label: "Temporal anti-aliasing",
-        about: "The title's temporal anti-aliasing: 0 turns it off, above 0 on (1 is the title's default; automatically 0 when DLSS, FSR, or DittoSR is active unless overridden here or by LARP_KEEP_GAME_TAA=1).",
+        about: "The title's temporal anti-aliasing: 0 turns it off, above 0 on (1 is the title's default; automatically 0 when DLSS, FSR, or DittoSR is active unless overridden here or by PORT_KEEP_GAME_TAA=1).",
         // graphics.taa: frame_settings_apply_sharpen_taa_fsr (> 0, == 1).
         target: field(0x4CC, Kind::I32),
         choices: &[c("0", 0.0), c("1", 1.0), c("2", 2.0)],

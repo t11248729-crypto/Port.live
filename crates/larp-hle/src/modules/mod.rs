@@ -62,12 +62,12 @@ pub(crate) fn all() -> Vec<HleModule> {
     ]
 }
 
-/// `LARP_TRAINER=1` (off by default): maps a shared controller page at `0x5A52_4F58_0000`
+/// `PORT_TRAINER=1` (off by default): maps a shared controller page at `0x5A52_4F58_0000`
 /// for mod menus (Z-ROX) so controller navigation inside the menu is held back from the title.
 pub(crate) fn trainer() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var_os("LARP_TRAINER").is_some_and(|v| v == "1")
+        std::env::var_os("PORT_TRAINER").is_some_and(|v| v == "1")
             || std::env::var_os("DARNER_TRAINER").is_some_and(|v| v == "1")
     })
 }

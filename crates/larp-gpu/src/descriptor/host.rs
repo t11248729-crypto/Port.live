@@ -314,9 +314,9 @@ pub(crate) fn probe_view_limit() {
         // heap's slots built in (the null slot 999,999 that ends the heap, the null slot 606,782
         // that ends the title's slots and the heap view at 606,783 after it, `title_end`). With
         // [`UNCAPPED_VIEWS`] on AMD those slots held other views: the lighting and the ray-traced
-        // shadows read garbage and the picture came out black (AMD RDNA3). `LARP_VIEW_HEAP=uncapped`
+        // shadows read garbage and the picture came out black (AMD RDNA3). `PORT_VIEW_HEAP=uncapped`
         // keeps the larger heap where the card takes it.
-        let uncapped = std::env::var("LARP_VIEW_HEAP").is_ok_and(|v| v.trim().eq_ignore_ascii_case("uncapped"));
+        let uncapped = std::env::var("PORT_VIEW_HEAP").is_ok_and(|v| v.trim().eq_ignore_ascii_case("uncapped"));
         let views = if uncapped && fits(UNCAPPED_VIEWS) {
             UNCAPPED_VIEWS
         } else {
@@ -355,7 +355,7 @@ const STAGED: u32 = 1 << 18;
 /// (`larp_shader::emit::set_view_title_limit`); the single slots and
 /// the staged views follow it.
 /// The view heap's null slot and the end of the title's slots with the
-/// heap every card takes ([`probe_view_limit`] without `LARP_VIEW_HEAP`):
+/// heap every card takes ([`probe_view_limit`] without `PORT_VIEW_HEAP`):
 /// the shader cache's check tool translates with them (`shader_manifest`).
 #[cfg(test)]
 pub(crate) fn portable_view_limits() -> (u32, u32) {
@@ -1381,7 +1381,7 @@ impl HostHeap {
         // The stride, and in the bits above `VIEW_STRIDE_BITS` whether the
         // view is a typed one of an integer format (its d16 accesses move
         // bits); readers of the stride mask them off. Written only where
-        // the word changed (`LARP_OPT_VIEW_MIRROR`), marks included.
+        // the word changed (`PORT_OPT_VIEW_MIRROR`), marks included.
         let kind = view.map_or(0, view_kind);
         let stride_val = stride.unwrap_or(0) | kind;
         if let Some((_, _, data)) = &self.strides
@@ -2079,7 +2079,7 @@ impl HostHeap {
     }
 
     /// What a shader that picks title slot `index` of this view heap reads
-    /// there, in a line (diagnostics, `LARP_DUMP_DRAW_BYTES` `slot@`):
+    /// there, in a line (diagnostics, `PORT_DUMP_DRAW_BYTES` `slot@`):
     /// whether the host slot is null (it holds no resource: a null view,
     /// which reads zeros), else the resource it views (dimension, size,
     /// levels, format); the view it was made from, and whether that is the

@@ -1,4 +1,4 @@
-//! `LARP_SHADER_SOURCES`: the digest of the translator's sources as the
+//! `PORT_SHADER_SOURCES`: the digest of the translator's sources as the
 //! shader cache keys on them (`src_hash.rs`, `larp_shader::SOURCES`):
 //! every `.rs` file under `src`, without comments, doc comments and
 //! `#[cfg(test)]` items, but the data files of the rules by hash
@@ -38,8 +38,8 @@ fn main() {
     let mut files = Vec::new();
     sources(&root, Path::new("src"), &mut files);
     let digest = src_hash::digest(&root, &files).expect("larp-shader sources read");
-    println!("cargo:rustc-env=LARP_SHADER_SOURCES={digest}");
-    println!("cargo:rustc-env=LARP_SHADER_SOURCE_FILES={}", files.len());
+    println!("cargo:rustc-env=PORT_SHADER_SOURCES={digest}");
+    println!("cargo:rustc-env=PORT_SHADER_SOURCE_FILES={}", files.len());
     // The manifest verifies other sources (or none): the shader cache keys
     // on the sources then (`emit::key`), and every change to the code
     // translates every shader again until the check tool is run.

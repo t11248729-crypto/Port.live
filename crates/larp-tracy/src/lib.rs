@@ -12,7 +12,7 @@
 //!   only while a profiler is connected.
 //! - [`zone_fine!`]: the same in paths that run thousands of times a frame
 //!   (a list call, a draw's tables): recorded only with
-//!   `LARP_TRACY_FINE=1`, read once.
+//!   `PORT_TRACY_FINE=1`, read once.
 //! - [`location!`] and [`Zone::at`]: a zone whose name is picked at run time
 //!   from a fixed set (one `location!` per name, in a `match`);
 //!   [`Zone::named`]: one whose name is made at run time.
@@ -45,18 +45,18 @@ pub fn connected() -> bool {
     }
 }
 
-/// With `LARP_TRACY_WAIT=<seconds>`, waits until a profiler connects or
+/// With `PORT_TRACY_WAIT=<seconds>`, waits until a profiler connects or
 /// that long has passed: nothing is gathered before a connection, so a
 /// short program (the offline translator) or the start of a run is
 /// recorded only if the profiler is there first. Says so on stderr.
 pub fn wait_for_profiler() {
     #[cfg(feature = "tracy")]
     {
-        let Some(seconds) = std::env::var("LARP_TRACY_WAIT").ok().and_then(|v| v.parse::<f64>().ok()) else {
+        let Some(seconds) = std::env::var("PORT_TRACY_WAIT").ok().and_then(|v| v.parse::<f64>().ok()) else {
             return;
         };
         let started = std::time::Instant::now();
-        eprintln!("tracy: waiting up to {seconds} s for a profiler on 127.0.0.1 (LARP_TRACY_WAIT)");
+        eprintln!("tracy: waiting up to {seconds} s for a profiler on 127.0.0.1 (PORT_TRACY_WAIT)");
         while !connected() && started.elapsed().as_secs_f64() < seconds {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
@@ -69,7 +69,7 @@ pub fn wait_for_profiler() {
 }
 
 /// Whether the zones in the hottest paths are recorded
-/// (`LARP_TRACY_FINE=1`, read once).
+/// (`PORT_TRACY_FINE=1`, read once).
 #[inline(always)]
 pub fn fine() -> bool {
     #[cfg(feature = "tracy")]
@@ -79,7 +79,7 @@ pub fn fine() -> bool {
         static FINE: AtomicU8 = AtomicU8::new(0);
         match FINE.load(Relaxed) {
             0 => {
-                let on = std::env::var_os("LARP_TRACY_FINE").is_some_and(|v| v == "1");
+                let on = std::env::var_os("PORT_TRACY_FINE").is_some_and(|v| v == "1");
                 FINE.store(if on { 2 } else { 1 }, Relaxed);
                 on
             }
@@ -282,7 +282,7 @@ macro_rules! zone {
 }
 
 /// [`zone!`] in a path that runs thousands of times a frame: recorded only
-/// with `LARP_TRACY_FINE=1`.
+/// with `PORT_TRACY_FINE=1`.
 #[cfg(feature = "tracy")]
 #[macro_export]
 macro_rules! zone_fine {
@@ -294,7 +294,7 @@ macro_rules! zone_fine {
     };
 }
 /// [`zone!`] in a path that runs thousands of times a frame: recorded only
-/// with `LARP_TRACY_FINE=1`.
+/// with `PORT_TRACY_FINE=1`.
 #[cfg(not(feature = "tracy"))]
 #[macro_export]
 macro_rules! zone_fine {

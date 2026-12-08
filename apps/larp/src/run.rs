@@ -123,15 +123,15 @@ pub fn run(
     }
     // Native PlayStation button prompts (Cross / Circle / Square / Triangle / L1-R2 / Touchpad)
     // and PC Keyboard key-cap prompts:
-    //   LARP_PROMPTS=auto (default): PlayStation prompts if a DualSense/DS4 pad is connected
-    //   LARP_PROMPTS=playstation|ps|dualsense: force PlayStation prompts
-    //   LARP_PROMPTS=keys|keycaps|keyboard|kb: force PC keyboard key-cap prompts
-    //   LARP_PROMPTS=xbox: keep stock Xbox prompts
+    //   PORT_PROMPTS=auto (default): PlayStation prompts if a DualSense/DS4 pad is connected
+    //   PORT_PROMPTS=playstation|ps|dualsense: force PlayStation prompts
+    //   PORT_PROMPTS=keys|keycaps|keyboard|kb: force PC keyboard key-cap prompts
+    //   PORT_PROMPTS=xbox: keep stock Xbox prompts
     // The settings file first: mouse and keyboard is a setting of the title's (`darner_mouse`,
     // the launcher's Controls tab and F10), and `auto` asks whether it is on.
     larp_hle::settings::load(larp_hle::runtime::title().settings_file());
     {
-        let prompts_env = std::env::var("LARP_PROMPTS").ok();
+        let prompts_env = std::env::var("PORT_PROMPTS").ok();
         let env_lc = prompts_env.as_deref().map(|s| s.trim().to_ascii_lowercase());
         if let Some(keys) = larp_hle::modules::gameinput::mnk::prompt_keys() {
             larp_game::prompts::use_bound_keys(keys);
@@ -218,7 +218,7 @@ pub fn run(
     crate::hooks::speech(&hash, image.base());
     crate::hooks::video_planes(&hash, image.base());
     crate::heap_events::heap_events(&hash, image.base());
-    // Mouse and keyboard (`LARP_MNK=1`): the mouse camera hook, before the title runs.
+    // Mouse and keyboard (`PORT_MNK=1`): the mouse camera hook, before the title runs.
     // SAFETY: the mapped title image; no title thread runs yet.
     unsafe { larp_hle::mousehook::install(image.base()) };
     let late = LateDlls {
@@ -281,7 +281,7 @@ fn bvh_builder(image: &larp_loader::LoadedImage, hash: &str) -> Result<()> {
     Ok(())
 }
 
-/// Unless `LARP_UPSCALER=off`: the title's FidelityFX upscaler is answered
+/// Unless `PORT_UPSCALER=off`: the title's FidelityFX upscaler is answered
 /// by DLSS or FSR (`larp_gpu::dlss`, `larp_gpu::fsr`): the four
 /// FidelityFX imports go to the layer and the title's upscaler pick is
 /// detoured to the FidelityFX path. Everything is checked first (the build's
@@ -334,7 +334,7 @@ fn dlss(hash: &str, image: &larp_loader::LoadedImage) -> Result<()> {
     // never called.
     for (symbol, entry) in imports {
         image.hook_import(DLL, symbol, entry)?;
-        tracing::debug!("hook: {symbol} (LARP_UPSCALER)");
+        tracing::debug!("hook: {symbol} (PORT_UPSCALER)");
     }
     if crate::hooks::upscaler_mode(image.base(), &mode) {
         // Frame generation goes by the upscaler dispatch's inputs.
@@ -480,7 +480,7 @@ impl LoaderLock {
     }
 }
 
-/// `LARP_TITLE_WATCHDOG=0`: the title's watchdog is told to quit. It ends
+/// `PORT_TITLE_WATCHDOG=0`: the title's watchdog is told to quit. It ends
 /// the process when its heartbeat has not changed for 30 one-second ticks,
 /// by writing to address 0 (`+0x23cf683`, which reads as a crash); larp
 /// feeds the heartbeat while a draw waits for its pipeline, but a stall
@@ -490,14 +490,14 @@ impl LoaderLock {
 /// set again every half second, as the title may clear it while it starts.
 /// Off by default: with it a real hang stays a hang instead of ending.
 fn quiet_title_watchdog(base: usize, hash: &blake3::Hash) {
-    if !std::env::var("LARP_TITLE_WATCHDOG").is_ok_and(|v| v.trim() == "0") {
+    if !std::env::var("PORT_TITLE_WATCHDOG").is_ok_and(|v| v.trim() == "0") {
         return;
     }
     let Some(flag) = larp_loader::watchdog_quit_flag(base, hash) else {
-        eprintln!("LARP_TITLE_WATCHDOG=0: the title's watchdog is not where it is in 1.0.2.1; left alone");
+        eprintln!("PORT_TITLE_WATCHDOG=0: the title's watchdog is not where it is in 1.0.2.1; left alone");
         return;
     };
-    eprintln!("LARP_TITLE_WATCHDOG=0: the title's 30 s watchdog is told to quit");
+    eprintln!("PORT_TITLE_WATCHDOG=0: the title's 30 s watchdog is told to quit");
     let started = std::thread::Builder::new().name("larp-watchdog-off".to_owned()).spawn(move || loop {
         // SAFETY: a byte of the image's writable data (the flag the
         // watchdog reads), found by `watchdog_quit_flag`.
@@ -506,6 +506,6 @@ fn quiet_title_watchdog(base: usize, hash: &blake3::Hash) {
         std::thread::sleep(std::time::Duration::from_millis(500));
     });
     if let Err(error) = started {
-        eprintln!("LARP_TITLE_WATCHDOG=0: the title's watchdog could not be told to quit: {error}");
+        eprintln!("PORT_TITLE_WATCHDOG=0: the title's watchdog could not be told to quit: {error}");
     }
 }

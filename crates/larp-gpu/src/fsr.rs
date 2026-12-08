@@ -233,7 +233,7 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
     let Some(mut backend) = ffx::backend() else { return refused("no host device", ffx::ERROR) };
     let version = title_version(desc);
     let mut version_desc = UpscaleVersion { header: Header::new(ffx::CREATE_UPSCALE_VERSION), version: version.unwrap_or(0) };
-    let mut override_desc = std::env::var("LARP_FSR_VERSION")
+    let mut override_desc = std::env::var("PORT_FSR_VERSION")
         .ok()
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty())
@@ -242,7 +242,7 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
                 .into_iter()
                 .find(|(_, name)| name == &want || name.starts_with(&format!("{want}.")))
                 .map(|(id, name)| {
-                    tracing::info!(requested = %want, selected = %name, id = format_args!("{id:#x}"), "FSR: overriding upscaler version (LARP_FSR_VERSION)");
+                    tracing::info!(requested = %want, selected = %name, id = format_args!("{id:#x}"), "FSR: overriding upscaler version (PORT_FSR_VERSION)");
                     ffx::OverrideVersion {
                         header: Header::new(ffx::OVERRIDE_VERSION),
                         version_id: id,

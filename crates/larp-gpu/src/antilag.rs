@@ -1,4 +1,4 @@
-//! AMD Radeon Anti-Lag 2 (the F10 menu's option, or `LARP_ANTILAG2=1`; off
+//! AMD Radeon Anti-Lag 2 (the F10 menu's option, or `PORT_ANTILAG2=1`; off
 //! by default): asks the AMD driver (`amdxc64.dll`,
 //! `AmdExtD3DCreateInterface`) to pace each frame's game tick right before
 //! the title reads input.
@@ -108,7 +108,7 @@ impl Drop for Api {
 }
 
 /// What the layer's settings ask for: off until they give a value (the
-/// file, `LARP_ANTILAG2`, or the F10 menu, through `larp_hle::settings`).
+/// file, `PORT_ANTILAG2`, or the F10 menu, through `larp_hle::settings`).
 static WANTED: AtomicBool = AtomicBool::new(false);
 /// The mode last given to the driver ([`MODE_ON`] or [`MODE_OFF`]),
 /// [`NONE`] before the first tick that gave one.

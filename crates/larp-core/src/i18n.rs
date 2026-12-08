@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::fmt::Display;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-pub const LANGUAGE: &str = "LARP_LANGUAGE";
+pub const LANGUAGE: &str = "PORT_LANGUAGE";
 
 struct Catalog {
     tag: &'static str,

@@ -42,9 +42,9 @@ pub const REVISIONS: &[(&str, u32)] = &[
     ("heap_nonuniform", 1),
     // AMD BVH atomic fences (`bvh_fences_enabled`).
     ("bvh_fences", 1),
-    // `LARP_MESH_COUNTS=exact`.
+    // `PORT_MESH_COUNTS=exact`.
     ("mesh_counts_exact", 1),
-    // `LARP_MESH_EDGE_FLAGS=1`.
+    // `PORT_MESH_EDGE_FLAGS=1`.
     ("mesh_edge_flags", 1),
     // AMD: a scalar descriptor joined after a per-lane skip made non-uniform, not widened
     // (`lower::Lower::split_join`).

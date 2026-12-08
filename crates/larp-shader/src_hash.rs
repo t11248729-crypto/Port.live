@@ -1,8 +1,8 @@
 //! The translator's sources as the shader cache keys on them: each file's
 //! code as tokens, without its comments, its doc comments and its items
 //! under `#[cfg(test)]`, which no translation reads. Used by the build
-//! scripts of larp-shader (its sources, `LARP_SHADER_SOURCES`) and of
-//! larp-gpu (`shader_cache.rs`, `LARP_SHADER_CACHE_SOURCE`), and by the
+//! scripts of larp-shader (its sources, `PORT_SHADER_SOURCES`) and of
+//! larp-gpu (`shader_cache.rs`, `PORT_SHADER_CACHE_SOURCE`), and by the
 //! tests of larp-shader. A change to those parts alone keeps the
 //! translations on disk; any other change to a token gives a new key.
 

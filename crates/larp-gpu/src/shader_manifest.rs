@@ -5,7 +5,7 @@
 //! before a release, in release mode (some minutes, every processor):
 //!
 //! ```text
-//! set LARP_CHECK_CORPUS=<a cache folder>\pipelines\created-shaders.bin   (the first run only)
+//! set PORT_CHECK_CORPUS=<a cache folder>\pipelines\created-shaders.bin   (the first run only)
 //! cargo test -p larp-gpu --release --lib shader_manifest::translation_manifest -- --ignored --nocapture
 //! ```
 //!
@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 use larp_shader::emit::key::{Manifest, Profile};
 
 /// A host the check translates for: what the layer tells the translator
-/// about the card, and the `LARP_` switches the launcher's options set.
+/// about the card, and the `PORT_` switches the launcher's options set.
 struct Host {
     name: &'static str,
     amd: bool,
@@ -46,18 +46,18 @@ struct Host {
 /// keys on the sources (`shader_cache::keyed_by`).
 const HOSTS: &[Host] = &[
     Host { name: "amd-wave64", amd: true, rdna2: false, max_wave: 64, env: &[] },
-    Host { name: "amd-wave64-hfl-on", amd: true, rdna2: false, max_wave: 64, env: &[("LARP_HEAP_FIRST_LANE", "1")] },
-    Host { name: "amd-wave64-mesh-exact", amd: true, rdna2: false, max_wave: 64, env: &[("LARP_MESH_COUNTS", "exact")] },
+    Host { name: "amd-wave64-hfl-on", amd: true, rdna2: false, max_wave: 64, env: &[("PORT_HEAP_FIRST_LANE", "1")] },
+    Host { name: "amd-wave64-mesh-exact", amd: true, rdna2: false, max_wave: 64, env: &[("PORT_MESH_COUNTS", "exact")] },
     Host { name: "amd-wave32", amd: true, rdna2: false, max_wave: 32, env: &[] },
     Host { name: "rdna2-wave64", amd: true, rdna2: true, max_wave: 64, env: &[] },
-    Host { name: "rdna2-wave64-hfl-off", amd: true, rdna2: true, max_wave: 64, env: &[("LARP_HEAP_FIRST_LANE", "0")] },
+    Host { name: "rdna2-wave64-hfl-off", amd: true, rdna2: true, max_wave: 64, env: &[("PORT_HEAP_FIRST_LANE", "0")] },
     Host { name: "other-wave32", amd: false, rdna2: false, max_wave: 32, env: &[] },
 ];
 
-/// The tool's folder: `LARP_CHECK_DIR`, else `larp-shader-check` in the
+/// The tool's folder: `PORT_CHECK_DIR`, else `larp-shader-check` in the
 /// user's local application data.
 fn check_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("LARP_CHECK_DIR") {
+    if let Some(dir) = std::env::var_os("PORT_CHECK_DIR") {
         return PathBuf::from(dir);
     }
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
@@ -183,7 +183,7 @@ fn read_results(path: &Path) -> Option<Results> {
 
 /// What the sources and the entries' encoding are, as the manifest names them.
 fn stamp() -> String {
-    format!("{}/{}", larp_shader::SOURCES, env!("LARP_SHADER_CACHE_SOURCE"))
+    format!("{}/{}", larp_shader::SOURCES, env!("PORT_SHADER_CACHE_SOURCE"))
 }
 
 /// Whether a profile's fresh run may stand ([`translation_manifest`]), and
@@ -230,21 +230,21 @@ fn verdict(entry: Option<&Profile>, last: Option<&Results>, last_stamp: &str, co
 }
 
 /// One profile's run, in a process of its own (started by
-/// [`translation_manifest`] with `LARP_CHECK_PROFILE`, `LARP_CHECK_CORPUS_FILE`
-/// and `LARP_CHECK_OUT`); without them it does nothing.
+/// [`translation_manifest`] with `PORT_CHECK_PROFILE`, `PORT_CHECK_CORPUS_FILE`
+/// and `PORT_CHECK_OUT`); without them it does nothing.
 #[test]
 #[ignore = "the check tool's own process for one profile"]
 fn translation_profile() {
-    let Ok(name) = std::env::var("LARP_CHECK_PROFILE") else { return };
+    let Ok(name) = std::env::var("PORT_CHECK_PROFILE") else { return };
     let host = HOSTS.iter().find(|h| h.name == name).unwrap_or_else(|| panic!("no profile {name}"));
-    let corpus_file = PathBuf::from(std::env::var_os("LARP_CHECK_CORPUS_FILE").expect("LARP_CHECK_CORPUS_FILE"));
-    let out = PathBuf::from(std::env::var_os("LARP_CHECK_OUT").expect("LARP_CHECK_OUT"));
+    let corpus_file = PathBuf::from(std::env::var_os("PORT_CHECK_CORPUS_FILE").expect("PORT_CHECK_CORPUS_FILE"));
+    let out = PathBuf::from(std::env::var_os("PORT_CHECK_OUT").expect("PORT_CHECK_OUT"));
     // SAFETY: this process runs this one test on one thread, started so by
     // `translation_manifest`, before any translation reads a setting.
     unsafe {
         for (key, _) in std::env::vars_os() {
             let key = key.to_string_lossy().into_owned();
-            if key.starts_with("LARP_") && !key.starts_with("LARP_CHECK_") {
+            if key.starts_with("PORT_") && !key.starts_with("PORT_CHECK_") {
                 std::env::remove_var(&key);
             }
         }
@@ -282,8 +282,8 @@ fn translation_manifest() {
     std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
     let frozen = dir.join("corpus.bin");
     if !frozen.exists() {
-        let from = std::env::var_os("LARP_CHECK_CORPUS")
-            .expect("the first run needs LARP_CHECK_CORPUS: a cache folder's pipelines\\created-shaders.bin");
+        let from = std::env::var_os("PORT_CHECK_CORPUS")
+            .expect("the first run needs PORT_CHECK_CORPUS: a cache folder's pipelines\\created-shaders.bin");
         std::fs::copy(&from, &frozen).unwrap_or_else(|e| panic!("copying the corpus: {e}"));
     }
     let corpus = corpus_id(&corpus(&frozen));
@@ -292,7 +292,7 @@ fn translation_manifest() {
     let exe = std::env::current_exe().expect("the test binary");
     let mut new = Manifest {
         sources: larp_shader::SOURCES.to_owned(),
-        cache_source: env!("LARP_SHADER_CACHE_SOURCE").to_owned(),
+        cache_source: env!("PORT_SHADER_CACHE_SOURCE").to_owned(),
         corpus: corpus.clone(),
         profiles: Vec::new(),
     };
@@ -302,9 +302,9 @@ fn translation_manifest() {
         let _ = std::fs::remove_file(&out);
         let status = std::process::Command::new(&exe)
             .args(["shader_manifest::translation_profile", "--exact", "--ignored", "--nocapture", "--test-threads=1"])
-            .env("LARP_CHECK_PROFILE", host.name)
-            .env("LARP_CHECK_CORPUS_FILE", &frozen)
-            .env("LARP_CHECK_OUT", &out)
+            .env("PORT_CHECK_PROFILE", host.name)
+            .env("PORT_CHECK_CORPUS_FILE", &frozen)
+            .env("PORT_CHECK_OUT", &out)
             .status()
             .expect("the profile's process");
         assert!(status.success(), "profile {} failed: {status}", host.name);

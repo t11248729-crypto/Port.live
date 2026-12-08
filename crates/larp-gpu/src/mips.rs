@@ -110,7 +110,7 @@
 //! host texture of a description and first level is one shape,
 //! `crate::texevents::handle_shape`; the kind and `shifted` change only
 //! where the read's bytes lie, which the detiling undoes). That is a
-//! premise, checked by `LARP_KEPT_CHECK` ([`kept_check`]).
+//! premise, checked by `PORT_KEPT_CHECK` ([`kept_check`]).
 //!
 //! The store ([`Store`], under the handles' lock) indexes every complete
 //! such texture on the card by its name, with its users: the handles that
@@ -224,7 +224,7 @@
 //! name; a name found with another description than the change's (the name
 //! does not name one texture); a read made for a change answered from the
 //! store; levels detiled again that differ from what filled the found
-//! texture (`LARP_KEPT_CHECK`); no budget reported for the card.
+//! texture (`PORT_KEPT_CHECK`); no budget reported for the card.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -1696,7 +1696,7 @@ impl Store {
         };
         let finished = crate::host::finished();
         self.going.retain(|&(started, at, _)| finished < started || frame < at + GOING_FRAMES);
-        // `LARP_KEPT_MIPS_MB`: no more than that kept, whatever the heaps'
+        // `PORT_KEPT_MIPS_MB`: no more than that kept, whatever the heaps'
         // free space says (it counts every pool's holes, which a texture of
         // another size does not fit: #889).
         if let Some(cap) = kept_cap() {
@@ -1734,14 +1734,14 @@ impl Store {
     }
 }
 
-/// `LARP_KEPT_MIPS_MB=<n>`: the most the store keeps, in MiB; not set (or
+/// `PORT_KEPT_MIPS_MB=<n>`: the most the store keeps, in MiB; not set (or
 /// not a number), as much as the card's budget leaves ([`Store::trim`]).
 fn kept_cap() -> Option<u64> {
     static CAP: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     *CAP.get_or_init(|| {
-        let cap = parse_kept_cap(std::env::var("LARP_KEPT_MIPS_MB").ok().as_deref());
+        let cap = parse_kept_cap(std::env::var("PORT_KEPT_MIPS_MB").ok().as_deref());
         if let Some(bytes) = cap {
-            tracing::info!(mb = bytes >> 20, "kept mip levels: no more than this kept (LARP_KEPT_MIPS_MB)");
+            tracing::info!(mb = bytes >> 20, "kept mip levels: no more than this kept (PORT_KEPT_MIPS_MB)");
         }
         cap
     })
@@ -1780,7 +1780,7 @@ pub(crate) fn submission() {
     with_mips(|m| m.store.trim());
 }
 
-/// Diagnostics builds with `LARP_KEPT_CHECK=1` (read once): a change
+/// Diagnostics builds with `PORT_KEPT_CHECK=1` (read once): a change
 /// answered from the store is still read and detiled as before, and the
 /// hash of each piece it detiles is compared with the hash of what filled
 /// the found texture there ([`Stored::hashes`], made at its fill and
@@ -1790,7 +1790,7 @@ fn kept_check() -> bool {
     #[cfg(feature = "diagnostics")]
     {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *ON.get_or_init(|| std::env::var_os("LARP_KEPT_CHECK").is_some_and(|v| v == "1"))
+        *ON.get_or_init(|| std::env::var_os("PORT_KEPT_CHECK").is_some_and(|v| v == "1"))
     }
     #[cfg(not(feature = "diagnostics"))]
     false
@@ -2552,7 +2552,7 @@ const PREMISE_NAMES: [&str; PREMISES] = [
     "a mip texture with no name (no file record for its texinfo, or the texinfo before its file's table): never kept",
     "a name found in the store with another description than the change's (the name does not name one texture)",
     "a read made for a change answered from the store",
-    "a piece of a found texture detiled again differs from what filled it (LARP_KEPT_CHECK; expected 0)",
+    "a piece of a found texture detiled again differs from what filled it (PORT_KEPT_CHECK; expected 0)",
     "no budget reported for the card's memory (nothing is kept)",
 ];
 /// Since the start, in every build.

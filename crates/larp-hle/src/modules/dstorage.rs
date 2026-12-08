@@ -233,7 +233,7 @@ extern "system" fn create_queue(
 fn staging_override() -> Option<u64> {
     static BYTES: OnceLock<Option<u64>> = OnceLock::new();
     *BYTES.get_or_init(|| {
-        std::env::var("LARP_DSTORAGE_STAGING_MB")
+        std::env::var("PORT_DSTORAGE_STAGING_MB")
             .or_else(|_| std::env::var("DARNER_DSTORAGE_STAGING_MB"))
             .ok()
             .and_then(|s| s.trim().parse::<u64>().ok())
@@ -447,7 +447,7 @@ fn scheduler() -> Option<&'static Scheduler> {
         .as_ref()?;
     STARTED.call_once(|| {
         let default_workers = std::thread::available_parallelism().map_or(4, |n| n.get());
-        let workers = std::env::var("LARP_DSTORAGE_WORKERS")
+        let workers = std::env::var("PORT_DSTORAGE_WORKERS")
             .or_else(|_| std::env::var("DARNER_DSTORAGE_WORKERS"))
             .ok()
             .and_then(|s| s.trim().parse::<usize>().ok())
@@ -1168,9 +1168,9 @@ impl Drop for FileReadPermit<'_> {
 fn file_read_limit() -> Option<&'static FileReadLimit> {
     static LIMIT: OnceLock<Option<FileReadLimit>> = OnceLock::new();
     LIMIT.get_or_init(|| {
-        let value = std::env::var("LARP_DSTORAGE_FILE_READS").ok()?;
+        let value = std::env::var("PORT_DSTORAGE_FILE_READS").ok()?;
         let Ok(reads @ 1..=64) = value.trim().parse::<usize>() else {
-            tracing::warn!(%value, "dstorage: LARP_DSTORAGE_FILE_READS must be between 1 and 64");
+            tracing::warn!(%value, "dstorage: PORT_DSTORAGE_FILE_READS must be between 1 and 64");
             return None;
         };
         tracing::info!(reads, "dstorage: concurrent archive reads limited");

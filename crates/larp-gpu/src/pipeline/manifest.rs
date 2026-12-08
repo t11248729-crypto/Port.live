@@ -13,7 +13,7 @@
 //!
 //! Bundling or loading a manifest lets a fresh install or a post-driver-update
 //! run immediately prioritize and precompile the active gameplay PSOs behind
-//! the startup screen (`LARP_PIPELINE_HOLD=drawn`) instead of waiting through
+//! the startup screen (`PORT_PIPELINE_HOLD=drawn`) instead of waiting through
 //! tens of thousands of unused permutations or stuttering in play.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -307,17 +307,17 @@ fn read_lines_unique(path: &Path) -> Vec<String> {
 }
 
 /// Resolves the runtime PSO manifest once for this process:
-/// 1. `LARP_PSO_MANIFEST` (`0`/`off`/`none` disables; any other value names a file)
+/// 1. `PORT_PSO_MANIFEST` (`0`/`off`/`none` disables; any other value names a file)
 /// 2. `<pipeline_cache_dir>/pso-manifest.bin`
 /// 3. `<exe_dir>/pso-manifest.bin`
 pub(crate) fn seeded() -> &'static PsoManifest {
     static SEEDED: OnceLock<PsoManifest> = OnceLock::new();
     SEEDED.get_or_init(|| {
         let mut candidates: Vec<PathBuf> = Vec::new();
-        if let Ok(raw) = std::env::var("LARP_PSO_MANIFEST") {
+        if let Ok(raw) = std::env::var("PORT_PSO_MANIFEST") {
             let trimmed = raw.trim();
             if matches!(trimmed.to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no" | "none") {
-                tracing::info!("pso manifest: disabled via LARP_PSO_MANIFEST");
+                tracing::info!("pso manifest: disabled via PORT_PSO_MANIFEST");
                 return PsoManifest::default();
             }
             if !trimmed.is_empty() {

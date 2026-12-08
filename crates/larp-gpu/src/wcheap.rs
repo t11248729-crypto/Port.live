@@ -28,7 +28,7 @@
 //! touched; ranges that never had an event are as before.
 //!
 //! Diagnostics builds count the events and classify the heap's refreshes
-//! in the frame lines ([`report`]); `LARP_WCHEAP_FINAL_CHECK=1` checks
+//! in the frame lines ([`report`]); `PORT_WCHEAP_FINAL_CHECK=1` checks
 //! that a final range's bytes do not change (`crate::finals`).
 //!
 //! **Buffers the GPU writes** (with the hooks above). A buffer
@@ -1336,7 +1336,7 @@ pub(crate) fn report(frames: f64) {
     );
     if crate::finals::check::on(Class::WcHeap) {
         tracing::debug!(
-            "  write-combined heap checked (LARP_WCHEAP_FINAL_CHECK) per frame: {:.0} ranges checksummed again \
+            "  write-combined heap checked (PORT_WCHEAP_FINAL_CHECK) per frame: {:.0} ranges checksummed again \
              ({:.1} MB read for checksums in all); since the start {} ranges whose title bytes changed while final \
              with no lock open (expected 0), {} whose bytes could not be read at their first copy (not checked)",
             per(CHECKS),

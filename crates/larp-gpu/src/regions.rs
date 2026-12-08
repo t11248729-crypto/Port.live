@@ -588,7 +588,7 @@ pub fn mapped_pages_from(pages: MappedPages) {
 /// resources whose passes do not overlap; a host copy is memory of its own
 /// per resource.
 ///
-/// `LARP_ALIAS_POOL_DUMP=1`: with it, a line for each resource of the
+/// `PORT_ALIAS_POOL_DUMP=1`: with it, a line for each resource of the
 /// pool the layer knows (`all`: every texture whose object lies in it,
 /// with its host copy's bytes or 0 and its kind; and the buffers' host
 /// copies), with the physical pages under it as numbers of this dump's own
@@ -625,7 +625,7 @@ pub(crate) fn log_pool(textures: &[(usize, usize, u64)], all: &[(usize, usize, u
     // the card's memory (64 KiB steps).
     let mut buffers = [0u64; 4];
     let mut buffer_ranges = Vec::new();
-    static DUMP: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("LARP_ALIAS_POOL_DUMP").is_some_and(|v| v == "1"));
+    static DUMP: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("PORT_ALIAS_POOL_DUMP").is_some_and(|v| v == "1"));
     let mut window_ranges = Vec::new();
     for &(from, to) in &pool {
         for (start, len, window) in crate::shadow::owned_in(from as u64, to as u64) {

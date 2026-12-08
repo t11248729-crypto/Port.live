@@ -157,12 +157,12 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 /// hook reads while none does.
 static QUEUED: AtomicBool = AtomicBool::new(false);
 
-/// Opt-in (`LARP_KEEP_GAME_TAA=1`) to keep the title's own TAA pass enabled
+/// Opt-in (`PORT_KEEP_GAME_TAA=1`) to keep the title's own TAA pass enabled
 /// when DLSS, FSR, or DittoSR is active instead of bypassing it.
 fn keep_game_taa() -> bool {
     static KEEP: OnceLock<bool> = OnceLock::new();
     *KEEP.get_or_init(|| {
-        std::env::var("LARP_KEEP_GAME_TAA").is_ok_and(|v| {
+        std::env::var("PORT_KEEP_GAME_TAA").is_ok_and(|v| {
             let trimmed = v.trim();
             trimmed == "1"
                 || trimmed.eq_ignore_ascii_case("true")
@@ -211,7 +211,7 @@ fn parse(s: &Setting, value: &str) -> Option<Pick> {
         .map(Some)
 }
 
-/// Parses `LARP_UPSCALER_SCALE` from either a named preset (`native`, `dlaa`,
+/// Parses `PORT_UPSCALER_SCALE` from either a named preset (`native`, `dlaa`,
 /// `quality`, `balanced`, `performance`, `ultra performance`) or a numeric
 /// ratio in `0.33..=1.0`.
 fn parse_upscaler_scale_env(s: &Setting, text: &str) -> Option<f64> {
@@ -403,7 +403,7 @@ fn save(path: &Path, text: &str) -> std::io::Result<()> {
 /// if there is none, and says in the log what it changes. Call before the
 /// title runs.
 /// Returns the explicitly requested output resolution `(width, height)` from
-/// `LARP_RESOLUTION` or `settings.ini`, or `None` when left at default.
+/// `PORT_RESOLUTION` or `settings.ini`, or `None` when left at default.
 pub fn requested_resolution() -> Option<(u32, u32)> {
     let guard = state();
     let s = guard.as_ref()?;
@@ -785,9 +785,9 @@ pub unsafe fn applying(block: *mut u8) {
                         o.number(was)
                     ));
                 }
-                if o.def.env == Some("LARP_FRAME_RATE") && o.env.is_some() && was != v {
+                if o.def.env == Some("PORT_FRAME_RATE") && o.env.is_some() && was != v {
                     println!(
-                        "frame rate     the title's settings held a cap of {was} frames a second: made {v} (LARP_FRAME_RATE)"
+                        "frame rate     the title's settings held a cap of {was} frames a second: made {v} (PORT_FRAME_RATE)"
                     );
                 }
             }
@@ -935,7 +935,7 @@ mod tests {
         // Explicit user choice (menu or options.ini) always wins over automatic bypass.
         assert_eq!(effective_block_value("taa", Some(1.0), true, false), Some(1.0));
         assert_eq!(effective_block_value("taa", Some(2.0), true, false), Some(2.0));
-        // LARP_KEEP_GAME_TAA=1 opt-out preserves the title's TAA pass even with external upscaling.
+        // PORT_KEEP_GAME_TAA=1 opt-out preserves the title's TAA pass even with external upscaling.
         assert_eq!(effective_block_value("taa", None, true, true), None);
         // Other settings are unaffected.
         assert_eq!(effective_block_value("sharpen", None, true, false), None);

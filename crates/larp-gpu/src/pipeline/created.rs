@@ -30,7 +30,7 @@
 //! [`QUADS_FILE`]: the keys of the pipelines a draw asked a quad mask
 //! variant of, which the title says only at the draw ([`note_quad`]).
 //! [`DRAWN_FILE`]: the keys of the graphics pipelines a draw asked for
-//! ([`note_drawn`], `LARP_KEEP_DRAWN`). [`DISPATCHED_FILE`]: the keys of
+//! ([`note_drawn`], `PORT_KEEP_DRAWN`). [`DISPATCHED_FILE`]: the keys of
 //! the compute pipelines a dispatch asked for ([`note_dispatched`]). A
 //! run appends what the files lack; creations are told apart by the key a
 //! title pipeline has across runs (`make::key_of`: the title's bytes can
@@ -432,7 +432,7 @@ pub(crate) fn save() -> Option<std::io::Result<(usize, usize)>> {
                     kept_from_earlier_sessions = kept.len(),
                     session,
                     rewritten = !disk.drawn_rewritten,
-                    "pipelines: the ones draws asked for are listed for the next start (LARP_KEEP_DRAWN)"
+                    "pipelines: the ones draws asked for are listed for the next start (PORT_KEEP_DRAWN)"
                 );
                 disk.drawn_rewritten = true;
             }
@@ -519,7 +519,7 @@ pub(crate) fn dispatched() -> HashSet<String> {
 fn drawn_cap() -> usize {
     static CAP: OnceLock<usize> = OnceLock::new();
     *CAP.get_or_init(|| {
-        if let Some(n) = std::env::var("LARP_DRAWN_CAP")
+        if let Some(n) = std::env::var("PORT_DRAWN_CAP")
             .ok()
             .and_then(|v| v.trim().parse::<usize>().ok())
         {
@@ -876,15 +876,15 @@ mod tests {
     }
 
     /// Every listed pixel program with a kill whose killed lanes go on with their quad, in
-    /// both forms (`LARP_NO_LIVE_QUADS`): as the translator makes it by default, where the
+    /// both forms (`PORT_NO_LIVE_QUADS`): as the translator makes it by default, where the
     /// kill asks the quad's four lanes (`isHelperLane`, `QuadReadLaneAt`) or every lane
     /// goes on, and with the lanes leaving at the kill, where no kill does either and the
     /// program still translates. Names the two programs of issue #353 if the list has them.
     #[test]
-    #[ignore = "offline: LARP_LIST_BENCH_DIR is a private, populated pipeline cache"]
+    #[ignore = "offline: PORT_LIST_BENCH_DIR is a private, populated pipeline cache"]
     fn listed_pixel_programs_translate_without_live_quads() {
         use larp_shader::emit::{live_quad_kills, live_quads_lowered, translate, translate_leaving_at_kills};
-        let Some(dir) = std::env::var_os("LARP_LIST_BENCH_DIR").map(std::path::PathBuf::from) else { return };
+        let Some(dir) = std::env::var_os("PORT_LIST_BENCH_DIR").map(std::path::PathBuf::from) else { return };
         let bytes = std::fs::read(dir.join(SHADERS_FILE)).unwrap();
         let stored = ListedShaders::new(&bytes);
         let [mut programs, mut kills, mut asked, mut went_on, mut changed, mut failed] = [0usize; 6];
@@ -931,23 +931,23 @@ mod tests {
         assert_eq!(changed, programs, "a program is the same in both forms");
     }
 
-    /// Writes the translation (DXIL container) of the programs named in `LARP_DUMP_PROGRAMS` (16-hex
-    /// hashes, commas; `all-compute` for every compute program) from the cache in `LARP_LIST_BENCH_DIR`
-    /// to `LARP_DUMP_OUT\<hash>.<stage>.dxil`, translated as on an AMD host with 64-lane waves (an RX 9000
+    /// Writes the translation (DXIL container) of the programs named in `PORT_DUMP_PROGRAMS` (16-hex
+    /// hashes, commas; `all-compute` for every compute program) from the cache in `PORT_LIST_BENCH_DIR`
+    /// to `PORT_DUMP_OUT\<hash>.<stage>.dxil`, translated as on an AMD host with 64-lane waves (an RX 9000
     /// or RX 7000). For compiling them offline with AMD's compiler (RGA) to find one that crashes it.
     #[test]
-    #[ignore = "offline: LARP_LIST_BENCH_DIR is a private, populated pipeline cache"]
+    #[ignore = "offline: PORT_LIST_BENCH_DIR is a private, populated pipeline cache"]
     fn dump_translations_for_an_amd_host() {
         use larp_shader::emit::{set_host_amd, set_host_max_wave, set_host_rdna2, translate};
-        let (Some(dir), Some(out)) = (std::env::var_os("LARP_LIST_BENCH_DIR"), std::env::var_os("LARP_DUMP_OUT")) else { return };
+        let (Some(dir), Some(out)) = (std::env::var_os("PORT_LIST_BENCH_DIR"), std::env::var_os("PORT_DUMP_OUT")) else { return };
         let (dir, out) = (std::path::PathBuf::from(dir), std::path::PathBuf::from(out));
         std::fs::create_dir_all(&out).unwrap();
         set_host_amd(true);
         set_host_rdna2(false);
-        // LARP_DUMP_WAVE=32 translates as with `wave_lanes = 32` (the RX 9000 workaround).
-        let wave = std::env::var("LARP_DUMP_WAVE").ok().and_then(|w| w.trim().parse::<u32>().ok()).unwrap_or(64);
+        // PORT_DUMP_WAVE=32 translates as with `wave_lanes = 32` (the RX 9000 workaround).
+        let wave = std::env::var("PORT_DUMP_WAVE").ok().and_then(|w| w.trim().parse::<u32>().ok()).unwrap_or(64);
         set_host_max_wave(wave);
-        let wanted = std::env::var("LARP_DUMP_PROGRAMS").unwrap_or_default().to_ascii_lowercase();
+        let wanted = std::env::var("PORT_DUMP_PROGRAMS").unwrap_or_default().to_ascii_lowercase();
         let bytes = std::fs::read(dir.join(SHADERS_FILE)).unwrap();
         let stored = ListedShaders::new(&bytes);
         let (mut written, mut failed) = (0usize, 0usize);
@@ -976,12 +976,12 @@ mod tests {
     }
 
     /// Which of the pixel programs named in device-removed reports are in the live-quads form,
-    /// and the DXIL size of both forms. Prints only; for picking `LARP_NO_LIVE_QUADS`' default.
+    /// and the DXIL size of both forms. Prints only; for picking `PORT_NO_LIVE_QUADS`' default.
     #[test]
-    #[ignore = "offline: LARP_LIST_BENCH_DIR is a private, populated pipeline cache"]
+    #[ignore = "offline: PORT_LIST_BENCH_DIR is a private, populated pipeline cache"]
     fn crash_programs_in_the_live_quads_form() {
         use larp_shader::emit::{live_quad_kills, live_quads_lowered, translate, translate_leaving_at_kills};
-        let Some(dir) = std::env::var_os("LARP_LIST_BENCH_DIR").map(std::path::PathBuf::from) else { return };
+        let Some(dir) = std::env::var_os("PORT_LIST_BENCH_DIR").map(std::path::PathBuf::from) else { return };
         let bytes = std::fs::read(dir.join(SHADERS_FILE)).unwrap();
         let stored = ListedShaders::new(&bytes);
         let named = ["c10e7d95d8266d2a", "43fc2af1f70920f1", "a686a374bbf863c1", "59b1ba494f18c894"];
@@ -1024,10 +1024,10 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "offline timing: LARP_LIST_BENCH_DIR is a private, populated pipeline cache"]
+    #[ignore = "offline timing: PORT_LIST_BENCH_DIR is a private, populated pipeline cache"]
     fn compare_listed_shader_resolution() {
         use std::time::Instant;
-        let Some(dir) = std::env::var_os("LARP_LIST_BENCH_DIR").map(std::path::PathBuf::from) else { return };
+        let Some(dir) = std::env::var_os("PORT_LIST_BENCH_DIR").map(std::path::PathBuf::from) else { return };
         let recipes = parse(&std::fs::read(dir.join(FILE)).unwrap()).0;
         let bytes = std::fs::read(dir.join(SHADERS_FILE)).unwrap();
         let mut expected = None;

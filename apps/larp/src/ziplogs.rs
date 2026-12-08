@@ -145,7 +145,7 @@ pub fn run() -> Result<()> {
     // one (the same version the `--version` line prints).
     entries.push((
         "version.txt".to_owned(),
-        format!("larp {}\n", option_env!("LARP_VERSION").unwrap_or("source")).into_bytes(),
+        format!("larp {}\n", option_env!("PORT_VERSION").unwrap_or("source")).into_bytes(),
     ));
     let mut add_file = |zip_name: String, path: &Path| add_text_file(&mut entries, zip_name, path);
 
@@ -172,7 +172,7 @@ pub fn run() -> Result<()> {
     }
 
     // 3. data\*\crashes.log & settings.ini
-    let data_dir = std::env::var_os("LARP_DATA_DIR")
+    let data_dir = std::env::var_os("PORT_DATA_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join("data"));
     if let Ok(rd) = fs::read_dir(&data_dir) {

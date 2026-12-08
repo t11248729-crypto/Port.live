@@ -1,5 +1,5 @@
 //! Diagnostics: the pass recorder. For chosen
-//! programs (`LARP_RECORD`), everything an execution reads and writes, on
+//! programs (`PORT_RECORD`), everything an execution reads and writes, on
 //! the card: its textures copied before and after it, its tables' constants
 //! as the title had them at the bind and at the submission and as the card
 //! reads them, and where it stands among the run's submissions. The title's
@@ -9,7 +9,7 @@
 //! - The ring: the copies go into one buffer on the card, the records of the
 //!   last [`RING_FRAMES`] frames are kept, and nothing is read back
 //!   until a trigger fires (a flash in the presented picture,
-//!   `LARP_RECORD_FLASH=1`). Then the ring is read back and saved as
+//!   `PORT_RECORD_FLASH=1`). Then the ring is read back and saved as
 //!   `record-<frame>-<n>/`.
 //! - The toggle (F8): every
 //!   frame's copies go straight into read-back buffers of a pool, and a
@@ -106,23 +106,23 @@ fn config() -> Option<&'static Config> {
 }
 
 fn read_config() -> Option<Config> {
-    let list = std::env::var("LARP_RECORD").ok()?;
+    let list = std::env::var("PORT_RECORD").ok()?;
     let mut watch = Vec::new();
     for entry in list.split(',').map(str::trim).filter(|e| !e.is_empty()) {
         let (hash, mode) = entry.split_once(':').unwrap_or((entry, ""));
         let hash = hash.trim().trim_start_matches("0x").to_ascii_lowercase();
         let mode = mode.trim();
         if !matches!(hash.len(), 8 | 16) || !hash.bytes().all(|b| b.is_ascii_hexdigit()) || !matches!(mode, "" | "c") {
-            tracing::warn!("LARP_RECORD: {entry:?} is not 8 or 16 hex digits with an optional :c; left out");
+            tracing::warn!("PORT_RECORD: {entry:?} is not 8 or 16 hex digits with an optional :c; left out");
             continue;
         }
         watch.push(Watch { prefix: hash, textures: mode != "c" });
     }
     if watch.is_empty() {
-        tracing::warn!("LARP_RECORD: names no program, the pass recorder is off");
+        tracing::warn!("PORT_RECORD: names no program, the pass recorder is off");
         return None;
     }
-    let crop = std::env::var("LARP_RECORD_CROP").ok().and_then(|v| {
+    let crop = std::env::var("PORT_RECORD_CROP").ok().and_then(|v| {
         let f: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
         let ok = f.len() == 4
             && f.iter().all(|x| (0.0..=1.0).contains(x))
@@ -131,29 +131,29 @@ fn read_config() -> Option<Config> {
             && f[0] + f[2] <= 1.0 + 1e-6
             && f[1] + f[3] <= 1.0 + 1e-6;
         if !ok {
-            tracing::warn!("LARP_RECORD_CROP: {v:?} is not x,y,w,h in fractions of a texture, textures are copied whole");
+            tracing::warn!("PORT_RECORD_CROP: {v:?} is not x,y,w,h in fractions of a texture, textures are copied whole");
         }
         ok.then(|| [f[0], f[1], f[2], f[3]])
     });
     let mb = |name: &str, default: u64| var(name, default).max(1) << 20;
     let c = Config {
         watch,
-        first: var("LARP_RECORD_FIRST", 4u32).max(1),
-        copies: var("LARP_RECORD_COPIES", 64u32),
-        consts: var("LARP_RECORD_CONSTANTS", 512u32),
-        ring: mb("LARP_RECORD_RING_MB", 2048),
-        flash: std::env::var_os("LARP_RECORD_FLASH").is_some_and(|v| v == "1"),
+        first: var("PORT_RECORD_FIRST", 4u32).max(1),
+        copies: var("PORT_RECORD_COPIES", 64u32),
+        consts: var("PORT_RECORD_CONSTANTS", 512u32),
+        ring: mb("PORT_RECORD_RING_MB", 2048),
+        flash: std::env::var_os("PORT_RECORD_FLASH").is_some_and(|v| v == "1"),
         crop,
-        depth: var("LARP_RECORD_DEPTH", 1u32) != 0,
-        pool: mb("LARP_RECORD_POOL_MB", 1024),
-        chunk: mb("LARP_RECORD_CHUNK_MB", 128),
-        backlog: mb("LARP_RECORD_BACKLOG_MB", 1536),
-        session_cap: var("LARP_RECORD_TOGGLE_GB", 40u64).max(1) << 30,
+        depth: var("PORT_RECORD_DEPTH", 1u32) != 0,
+        pool: mb("PORT_RECORD_POOL_MB", 1024),
+        chunk: mb("PORT_RECORD_CHUNK_MB", 128),
+        backlog: mb("PORT_RECORD_BACKLOG_MB", 1536),
+        session_cap: var("PORT_RECORD_TOGGLE_GB", 40u64).max(1) << 30,
     };
     let watched: Vec<String> =
         c.watch.iter().map(|w| format!("{}{}", w.prefix, if w.textures { "" } else { ":c" })).collect();
     tracing::debug!(
-        "pass recorder (LARP_RECORD): watching {}; the first {} executions of each a frame in full; {} frames kept, \
+        "pass recorder (PORT_RECORD): watching {}; the first {} executions of each a frame in full; {} frames kept, \
          ring {} MiB, at most {} texture copies and {} constant ranges ({} bytes each) a frame; flash detector {}; \
          {} saves at most, {} frames apart; toggle pool {} MiB in chunks of {} MiB, backlog {} MiB, {} GiB a session; \
          crop {}, depth textures {}; F8 starts and stops continuous recording",
@@ -185,7 +185,7 @@ fn read_config() -> Option<Config> {
     Some(c)
 }
 
-/// Whether the recorder is on (`LARP_RECORD` names a program).
+/// Whether the recorder is on (`PORT_RECORD` names a program).
 pub fn on() -> bool {
     config().is_some()
 }
@@ -865,7 +865,7 @@ fn texture(
     const DEPTH_STENCIL: u32 = 0x2;
     let depth_stencil = d.Flags.0 as u32 & DEPTH_STENCIL != 0;
     // A depth texture is copied whole (the crop cannot take a box of one):
-    // tens of megabytes a copy, left out with `LARP_RECORD_DEPTH=0`.
+    // tens of megabytes a copy, left out with `PORT_RECORD_DEPTH=0`.
     if depth_stencil && !c.depth {
         return refuse(copy, "depth textures are left out", at::KIND);
     }
@@ -1195,7 +1195,7 @@ pub(crate) fn presented(frame: u64) {
         close_toggle_frames(frame);
         let written = SESSION_WRITTEN.load(Relaxed);
         if written > c.session_cap {
-            toggle_off(frame, "the session's bytes on disk reached LARP_RECORD_TOGGLE_GB");
+            toggle_off(frame, "the session's bytes on disk reached PORT_RECORD_TOGGLE_GB");
         }
     }
 }
@@ -1225,7 +1225,7 @@ fn trigger(frame: u64, why: String, named: u64) {
 fn base() -> PathBuf {
     crate::capture::folder()
         .cloned()
-        .or_else(|| std::env::var_os("LARP_DATA_DIR").map(PathBuf::from))
+        .or_else(|| std::env::var_os("PORT_DATA_DIR").map(PathBuf::from))
         .unwrap_or_else(|| PathBuf::from("."))
 }
 

@@ -267,7 +267,7 @@ fn lower_budget() {
     }
     // Categories of 32 MiB or less keep the title's budget: lowering them in the pool's ratio (16, 8, 16 and 1 MB
     // to about half) gained some 20 MB and starved what the map and the interface stream (a map that never
-    // finished loading, larp-amd issue 376; oloStar1337's analysis there).
+    // finished loading, port_live issue 376; oloStar1337's analysis there).
     const SMALL_CATEGORY: u64 = 32 << 20;
     let mut protected = 0;
     let mut categories = [[0u64; 2]; CATEGORIES];
@@ -378,7 +378,7 @@ impl Locked {
     /// front-end screen (a load that pauses it too: the two set the same flags) and the budget is one
     /// [`lower_budget`] lowered, up to [`PAUSE_LOAN`] past it (and never
     /// past the title's own) is lent: the title stops evicting the world there, and with the pool full the map's
-    /// resources were refused, the map never finishing (larp-amd issue 376). Once the pause ends the title evicts
+    /// resources were refused, the map never finishing (port_live issue 376). Once the pause ends the title evicts
     /// back under the budget, as it does after any load.
     fn refuses(&self, extra: u64) -> bool {
         let used = self.used().wrapping_add(extra);

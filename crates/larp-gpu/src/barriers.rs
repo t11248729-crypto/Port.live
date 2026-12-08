@@ -941,7 +941,7 @@ pub(crate) enum Wait {
     CopyBetween,
     /// After a copy on the card.
     CopyAfter,
-    /// Before the byte dump's copies (`LARP_DUMP_DRAW_BYTES`).
+    /// Before the byte dump's copies (`PORT_DUMP_DRAW_BYTES`).
     #[cfg(feature = "diagnostics")]
     Dump,
 }

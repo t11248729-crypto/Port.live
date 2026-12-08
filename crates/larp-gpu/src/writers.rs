@@ -6,7 +6,7 @@
 //! A guard fault (`crate::watch`) is the first write to a guarded block of
 //! view memory since it was copied: its chain is unwound from the faulting
 //! context. Memory the kernel write-watches takes no fault, so its writers
-//! are unknown; with `LARP_WRITERS=1` ([`observing`]) its blocks are made
+//! are unknown; with `PORT_WRITERS=1` ([`observing`]) its blocks are made
 //! read-only too after each refresh, only to take that fault and name the
 //! writer (`crate::watch::observe`). Chains are kept per reservation
 //! (`crate::regions`), and each is logged at least once. A fault names the
@@ -22,7 +22,7 @@
 //! marked: a write of the layer's that tells the write watch nothing.
 //! A root view is bound by the title calling the command list
 //! (`crate::list`): its chain is the title's frames above our method, taken
-//! with `LARP_WRITERS=1` only (a stack walk at each of some thousands of
+//! with `PORT_WRITERS=1` only (a stack walk at each of some thousands of
 //! binds a frame, on the recording threads).
 //! Addresses are raw; the log's "image mapped base=..." lines turn them into
 //! offsets in the title's image.
@@ -108,7 +108,7 @@ static FAULTS: Mutex<Option<HashMap<([u64; DEPTH], usize), Writes>>> = Mutex::ne
 /// The chains a report has shown.
 static SHOWN: Mutex<Option<std::collections::HashSet<([u64; DEPTH], usize)>>> = Mutex::new(None);
 
-/// `LARP_WRITERS=1`: the first write to each 64 KiB block of
+/// `PORT_WRITERS=1`: the first write to each 64 KiB block of
 /// write-watched title memory after a refresh took it is named too, as the
 /// writes to view memory are. The kernel's write watch stays what the
 /// copies go by; the read-only blocks only tell who writes. Each such write
@@ -117,7 +117,7 @@ static SHOWN: Mutex<Option<std::collections::HashSet<([u64; DEPTH], usize)>>> = 
 /// root views are named with it too ([`view`]).
 pub(crate) fn observing() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("LARP_WRITERS").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("PORT_WRITERS").is_some_and(|v| v == "1"))
 }
 static VIEWS: Mutex<Option<HashMap<([u64; DEPTH], u8), Seen>>> = Mutex::new(None);
 /// Those of them the engine's setters gave no size for (`crate::rootsize`).

@@ -122,11 +122,11 @@ fn default_pool_mb(vram_bytes: u64) -> u64 {
     }
 }
 
-/// The pool's size, `LARP_RT_POSITIONS_MB` (MiB, 1 to 4095: a pool offset is a dword),
+/// The pool's size, `PORT_RT_POSITIONS_MB` (MiB, 1 to 4095: a pool offset is a dword),
 /// defaulting from [`default_pool_mb`]. The triangles alive are not known before a run
 /// counts them; the report says the pool's most used.
 fn pool_bytes() -> u64 {
-    let mb = std::env::var("LARP_RT_POSITIONS_MB")
+    let mb = std::env::var("PORT_RT_POSITIONS_MB")
         .ok()
         .and_then(|v| v.trim().parse::<u64>().ok())
         .filter(|&mb| (1..4096).contains(&mb))
@@ -264,7 +264,7 @@ fn make_ready() -> Option<Ready> {
     let Some(copies) = make_copies(&host.device, size) else {
         tracing::warn!(
             mb = size >> 20,
-            "host ray tracing: the positions' pool or passes could not be made (its size: LARP_RT_POSITIONS_MB)"
+            "host ray tracing: the positions' pool or passes could not be made (its size: PORT_RT_POSITIONS_MB)"
         );
         return None;
     };
@@ -501,7 +501,7 @@ fn allocate(len: u64, triangles: u64, array: bool) -> Option<Arc<Range>> {
                 pool_mb,
                 requested_bytes = len,
                 refused,
-                "host ray tracing: positions pool is full (raise LARP_RT_POSITIONS_MB to expand beyond {pool_mb} MiB)"
+                "host ray tracing: positions pool is full (raise PORT_RT_POSITIONS_MB to expand beyond {pool_mb} MiB)"
             );
         });
     }

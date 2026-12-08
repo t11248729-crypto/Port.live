@@ -1,10 +1,10 @@
 //! Native mod DLL/ASI loader and MFG Unlocker loader for `larp`.
 //!
-//! - `LARP_MFG_UNLOCKER=1` or `LARP_MFG_UNLOCKER_DLL=<path>`: loads MFG Unlocker (`winmm.dll`)
+//! - `PORT_MFG_UNLOCKER=1` or `PORT_MFG_UNLOCKER_DLL=<path>`: loads MFG Unlocker (`winmm.dll`)
 //!   before the D3D12 device or Streamline initializes, unlocking DLSS Frame Generation / MFG
 //!   on RTX 30-series GPUs.
 //! - Built-in `mods\` loader: loads every `.dll` / `.asi` in `<larp-root>\mods`, `<exe-dir>\mods`,
-//!   and `%LOCALAPPDATA%\larp\mods` (deduplicated by filename). Set `LARP_NO_MODS=1` to disable.
+//!   and `%LOCALAPPDATA%\larp\mods` (deduplicated by filename). Set `PORT_NO_MODS=1` to disable.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -38,13 +38,13 @@ fn load_library(_path: &Path) -> Result<(), u32> {
 }
 
 fn find_mfg_dll() -> Option<PathBuf> {
-    if let Some(explicit) = std::env::var_os("LARP_MFG_UNLOCKER_DLL")
+    if let Some(explicit) = std::env::var_os("PORT_MFG_UNLOCKER_DLL")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
     {
         return Some(explicit);
     }
-    let enabled = std::env::var("LARP_MFG_UNLOCKER").is_ok_and(|v| v.trim() == "1");
+    let enabled = std::env::var("PORT_MFG_UNLOCKER").is_ok_and(|v| v.trim() == "1");
     if !enabled {
         return None;
     }
@@ -67,9 +67,9 @@ fn find_mfg_dll() -> Option<PathBuf> {
 /// Loads MFG Unlocker before D3D12 / Streamline initialization when requested.
 pub fn load_mfg() {
     let Some(dll) = find_mfg_dll() else {
-        if std::env::var("LARP_MFG_UNLOCKER").is_ok_and(|v| v.trim() == "1") {
+        if std::env::var("PORT_MFG_UNLOCKER").is_ok_and(|v| v.trim() == "1") {
             tracing::warn!(
-                "LARP_MFG_UNLOCKER=1 set, but winmm.dll was not found in mfg\\, %LOCALAPPDATA%\\larp\\mfg\\, or %LOCALAPPDATA%\\darner\\mfg\\"
+                "PORT_MFG_UNLOCKER=1 set, but winmm.dll was not found in mfg\\, %LOCALAPPDATA%\\larp\\mfg\\, or %LOCALAPPDATA%\\darner\\mfg\\"
             );
         }
         return;
@@ -89,7 +89,7 @@ pub fn load_mfg() {
 
 /// Loads `.dll` and `.asi` mods from `<larp-root>\mods`, `<exe-dir>\mods`, and `%LOCALAPPDATA%\larp\mods`.
 pub fn load_mods() {
-    if std::env::var("LARP_NO_MODS").is_ok_and(|v| v.trim() == "1") {
+    if std::env::var("PORT_NO_MODS").is_ok_and(|v| v.trim() == "1") {
         return;
     }
     let mut dirs = Vec::new();

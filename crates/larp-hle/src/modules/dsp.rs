@@ -38,20 +38,20 @@ const FFT_LOG2: u32 = 11;
 const IR_SENTINEL: u32 = 0xFFFF_ACE1;
 const IFFT_SCALE: f32 = 2.0 / (FFT_SIZE as f32);
 
-/// Whether mono convolutions are computed (`LARP_DSP_CONVOLVE=0`: their outputs are silence,
+/// Whether mono convolutions are computed (`PORT_DSP_CONVOLVE=0`: their outputs are silence,
 /// as before the DSP was computed; the speakers in the world, TVs and phone calls, go quiet).
 /// An idea from the Gimzzy build (GPL-3.0), against crackling sound.
 fn convolve_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("LARP_DSP_CONVOLVE").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("PORT_DSP_CONVOLVE").is_none_or(|v| v != "0"))
 }
 
 /// What the computed convolutions are scaled by on top of the title's own gains
-/// (`LARP_DSP_GAIN`, 0 to 4; default 1): below 1 for loud TVs and phone calls that clip.
+/// (`PORT_DSP_GAIN`, 0 to 4; default 1): below 1 for loud TVs and phone calls that clip.
 fn dsp_gain() -> f32 {
     static GAIN: OnceLock<f32> = OnceLock::new();
     *GAIN.get_or_init(|| {
-        std::env::var("LARP_DSP_GAIN")
+        std::env::var("PORT_DSP_GAIN")
             .ok()
             .and_then(|v| v.trim().parse::<f32>().ok())
             .filter(|g| g.is_finite())

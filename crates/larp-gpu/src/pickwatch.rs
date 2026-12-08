@@ -1,4 +1,4 @@
-//! Diagnostics, `LARP_WATCH_PICKS`: what the view-heap slots a program
+//! Diagnostics, `PORT_WATCH_PICKS`: what the view-heap slots a program
 //! picks by an index hold when its draws are recorded, said when it changes.
 //!
 //! A program that picks a texture by an index it reads from memory (a
@@ -14,7 +14,7 @@
 //! draw: a slot that waits for its texture's host copy is made at the
 //! submission.
 //!
-//! `LARP_WATCH_PICKS=<hash>:u<n>:s<slot>+<dword>:<offset>[,<offset>...][:s<slot>+<dword>@<byte>]`
+//! `PORT_WATCH_PICKS=<hash>:u<n>:s<slot>+<dword>:<offset>[,<offset>...][:s<slot>+<dword>@<byte>]`
 //! (numbers decimal):
 //! - `<hash>`: the program (a prefix of its hash);
 //! - `u<n>`: the user data whose value is the byte offset of the table of
@@ -72,19 +72,19 @@ pub(crate) fn wanted() -> Option<&'static Watch> {
     static WANTED: OnceLock<Option<Watch>> = OnceLock::new();
     WANTED
         .get_or_init(|| {
-            let text = std::env::var("LARP_WATCH_PICKS").ok()?;
+            let text = std::env::var("PORT_WATCH_PICKS").ok()?;
             let watch = parse(text.trim());
             match &watch {
                 Some(w) => tracing::debug!(
                     program = %w.hash,
                     user = w.user,
                     offsets = ?w.offsets,
-                    "picks watch (LARP_WATCH_PICKS): the slots this program's draws pick by index, and what each \
+                    "picks watch (PORT_WATCH_PICKS): the slots this program's draws pick by index, and what each \
                      holds at the draw's recording, are logged when they change"
                 ),
                 None => tracing::warn!(
                     text,
-                    "LARP_WATCH_PICKS: is <hash>:u<n>:s<slot>+<dword>:<offset>[,<offset>...][:s<slot>+<dword>@<byte>] \
+                    "PORT_WATCH_PICKS: is <hash>:u<n>:s<slot>+<dword>:<offset>[,<offset>...][:s<slot>+<dword>@<byte>] \
                      (numbers decimal): not watched"
                 ),
             }

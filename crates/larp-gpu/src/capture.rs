@@ -1,9 +1,9 @@
 //! Presented frames written to PNG files, to see what reaches the screen:
-//! with `LARP_CAPTURE=<folder>`, every frame whose number is a power of
+//! with `PORT_CAPTURE=<folder>`, every frame whose number is a power of
 //! two (the frames the log reports) is saved as `frame-<n>.png`, at half
 //! size. The target dumps, the operations, cells and bytes are in builds
-//! with diagnostics only: for the frames `LARP_CAPTURE_FRAMES` lists with
-//! `LARP_DUMP_TARGETS` set, and for a frame asked for on demand
+//! with diagnostics only: for the frames `PORT_CAPTURE_FRAMES` lists with
+//! `PORT_DUMP_TARGETS` set, and for a frame asked for on demand
 //! ([`key`], F7; or a file named `now` in the folder).
 
 use std::path::PathBuf;
@@ -15,7 +15,7 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 pub(crate) fn folder() -> Option<&'static PathBuf> {
     static FOLDER: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     FOLDER
-        .get_or_init(|| std::env::var_os("LARP_CAPTURE").map(PathBuf::from))
+        .get_or_init(|| std::env::var_os("PORT_CAPTURE").map(PathBuf::from))
         .as_ref()
 }
 
@@ -23,14 +23,14 @@ pub(crate) fn folder() -> Option<&'static PathBuf> {
 static NOW: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
 
 /// Whether `frame` is one asked for on demand: the frame of [`NOW`] and,
-/// with `LARP_CAPTURE_FRAMES=<n>`, the `n - 1` after it. For an event
+/// with `PORT_CAPTURE_FRAMES=<n>`, the `n - 1` after it. For an event
 /// no key press can be timed to (the first frames after a screen closes):
 /// the key is pressed ahead of it and the event falls inside the run of
 /// frames.
 fn on_demand(frame: u64) -> bool {
     static FRAMES: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     let frames = *FRAMES.get_or_init(|| {
-        std::env::var("LARP_CAPTURE_FRAMES").ok().and_then(|n| n.parse().ok()).filter(|&n| n != 0).unwrap_or(1)
+        std::env::var("PORT_CAPTURE_FRAMES").ok().and_then(|n| n.parse().ok()).filter(|&n| n != 0).unwrap_or(1)
     });
     let now = NOW.load(std::sync::atomic::Ordering::Relaxed);
     now != u64::MAX && frame >= now && frame - now < frames
@@ -49,7 +49,7 @@ fn on_demand(frame: u64) -> bool {
 /// stretch in hand is not taken: part of it is over.
 pub fn key() {
     if folder().is_none() {
-        tracing::warn!("capture key: no capture folder (LARP_CAPTURE; CAPTURE=1 at the launch); nothing captured");
+        tracing::warn!("capture key: no capture folder (PORT_CAPTURE; CAPTURE=1 at the launch); nothing captured");
         return;
     }
     let frame = crate::queue::presented() + 3;
@@ -70,19 +70,19 @@ fn recorded(window: u64) -> Option<u64> {
     }
 }
 
-/// Frames listed in `LARP_CAPTURE_FRAMES` (comma-separated): saved
+/// Frames listed in `PORT_CAPTURE_FRAMES` (comma-separated): saved
 /// too, and their draws traced at debug level.
 pub(crate) fn listed(n: u64) -> bool {
     static LIST: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
     let named = LIST
         .get_or_init(|| {
-            let list = std::env::var("LARP_CAPTURE_FRAMES").unwrap_or_default();
+            let list = std::env::var("PORT_CAPTURE_FRAMES").unwrap_or_default();
             list.split(',')
                 .filter_map(|f| f.trim().parse().ok())
                 .collect()
         })
         .contains(&n);
-    // `LARP_CAPTURE_WORLD`: also the 2nd and the 6th frame after the first
+    // `PORT_CAPTURE_WORLD`: also the 2nd and the 6th frame after the first
     // one that ran 500 draws or more (a title's first 3D frames: their
     // numbers depend on how long the menus were shown), and the 30th and
     // the 80th (the title opens with a cutscene made in the
@@ -208,13 +208,13 @@ static RING: std::sync::Mutex<std::collections::VecDeque<String>> =
 #[cfg(feature = "diagnostics")]
 const RING_LINES: usize = 6000;
 
-/// Whether `LARP_CAPTURE_WORLD` is set.
+/// Whether `PORT_CAPTURE_WORLD` is set.
 fn world_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("LARP_CAPTURE_WORLD").is_some())
+    *ON.get_or_init(|| std::env::var_os("PORT_CAPTURE_WORLD").is_some())
 }
 
-/// The first frame that ran 500 draws or more (`LARP_CAPTURE_WORLD`).
+/// The first frame that ran 500 draws or more (`PORT_CAPTURE_WORLD`).
 static WORLD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
 
 /// At the present of `frame`: the draws run on the host so far.
@@ -238,17 +238,17 @@ pub(crate) fn frame_drew(frame: u64, drawn: u64) {
 
 /// Whether frame `n` is saved.
 pub(crate) fn wanted(n: u64) -> bool {
-    // Before the world, with `LARP_CAPTURE_WORLD`: every 16th frame too
+    // Before the world, with `PORT_CAPTURE_WORLD`: every 16th frame too
     // (small pictures of menus, loading screens and title cards).
     let before_world = world_on() && n.is_multiple_of(16) && WORLD.load(std::sync::atomic::Ordering::Relaxed) == u64::MAX;
     // In the world: every 8th frame's picture, a timeline of the opening
     // cutscene (its shots do not fall on the same frame numbers from run to
     // run, so single frames cannot be compared between runs).
-    // `LARP_CAPTURE_WORLD_EVERY=<n>`: every nth instead (a fault that
+    // `PORT_CAPTURE_WORLD_EVERY=<n>`: every nth instead (a fault that
     // shows for a few frames).
     static EVERY: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     let every = *EVERY.get_or_init(|| {
-        let n = std::env::var("LARP_CAPTURE_WORLD_EVERY").ok().and_then(|v| v.trim().parse().ok());
+        let n = std::env::var("PORT_CAPTURE_WORLD_EVERY").ok().and_then(|v| v.trim().parse().ok());
         n.filter(|&n| n != 0).unwrap_or(8)
     });
     let first = WORLD.load(std::sync::atomic::Ordering::Relaxed);
@@ -452,7 +452,7 @@ static TARGETS: std::sync::Mutex<Vec<(usize, std::sync::Arc<crate::resource::Hos
 
 /// Whether the targets, cells and bytes of what is recorded now (`window`:
 /// the frame the next present shows) are dumped: a capture asked for on
-/// demand ([`key`], the file `now`), or with `LARP_DUMP_TARGETS` set
+/// demand ([`key`], the file `now`), or with `PORT_DUMP_TARGETS` set
 /// every captured frame ([`recorded`]).
 #[cfg(feature = "diagnostics")]
 fn dumped(window: u64) -> bool {
@@ -461,7 +461,7 @@ fn dumped(window: u64) -> bool {
     recorded(window).is_some_and(|frame| {
         folder().is_some()
             && (on_demand(frame)
-                || *ALL.get_or_init(|| std::env::var_os("LARP_DUMP_TARGETS").is_some()))
+                || *ALL.get_or_init(|| std::env::var_os("PORT_DUMP_TARGETS").is_some()))
     })
 }
 
@@ -499,7 +499,7 @@ pub(crate) fn dump_targets(frame: u64) {
     dump_bytes(frame);
 }
 
-/// One entry of `LARP_DUMP_DRAW_BYTES`: a shader hash (a prefix of it)
+/// One entry of `PORT_DUMP_DRAW_BYTES`: a shader hash (a prefix of it)
 /// and the views to read at an offset another view's word gives.
 #[cfg(feature = "diagnostics")]
 pub(crate) struct BytesWanted {
@@ -560,12 +560,12 @@ pub(crate) struct Pick {
 #[cfg(feature = "diagnostics")]
 pub(crate) const FOLLOW_MOST: u64 = 1 << 20;
 
-/// `LARP_DUMP_DRAW_BYTES=<hash>[:<follow>...][,...]`, parsed once.
+/// `PORT_DUMP_DRAW_BYTES=<hash>[:<follow>...][,...]`, parsed once.
 #[cfg(feature = "diagnostics")]
 fn bytes_switch() -> &'static [BytesWanted] {
     static WANTED: std::sync::OnceLock<Vec<BytesWanted>> = std::sync::OnceLock::new();
     WANTED.get_or_init(|| {
-        let text = std::env::var("LARP_DUMP_DRAW_BYTES").unwrap_or_default();
+        let text = std::env::var("PORT_DUMP_DRAW_BYTES").unwrap_or_default();
         let view = |v: &str| {
             let number = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
             v.strip_prefix("root").is_some_and(number)
@@ -647,7 +647,7 @@ fn bytes_switch() -> &'static [BytesWanted] {
                     None => tracing::warn!(
                         entry,
                         follow = f,
-                        "LARP_DUMP_DRAW_BYTES: a follow is \
+                        "PORT_DUMP_DRAW_BYTES: a follow is \
                          <view or slot>@<view>.<word>[>><shift>][&<mask>][*<scale>][#<bytes>][^<count>/<stride>], \
                          views s<slot>+<dword>, root<slot> or u<index>, or \
                          heap@u<index>&<slot mask>>><shift>&<element mask>[*<scale>][#<bytes>] (numbers decimal); \
@@ -660,7 +660,7 @@ fn bytes_switch() -> &'static [BytesWanted] {
         if !out.is_empty() {
             tracing::debug!(
                 programs = out.len(),
-                "LARP_DUMP_DRAW_BYTES: in dumped frames, the draws of these programs get the first bytes of each \
+                "PORT_DUMP_DRAW_BYTES: in dumped frames, the draws of these programs get the first bytes of each \
                  buffer they read, host copy and title memory, in frame-<n>-bytes.txt"
             );
         }
@@ -668,7 +668,7 @@ fn bytes_switch() -> &'static [BytesWanted] {
     })
 }
 
-/// The entries of `LARP_DUMP_DRAW_BYTES`, in a frame whose targets are
+/// The entries of `PORT_DUMP_DRAW_BYTES`, in a frame whose targets are
 /// dumped; `None` otherwise (and always with the switch unset).
 #[cfg(feature = "diagnostics")]
 pub(crate) fn bytes_wanted() -> Option<&'static [BytesWanted]> {
@@ -726,7 +726,7 @@ struct Bytes {
 #[cfg(feature = "diagnostics")]
 static BYTE_READS: std::sync::Mutex<Option<Bytes>> = std::sync::Mutex::new(None);
 
-/// With `LARP_DUMP_DRAW_BYTES`, before a draw (line `op` of the frame's
+/// With `PORT_DUMP_DRAW_BYTES`, before a draw (line `op` of the frame's
 /// operations) of `stage`: reads each of `views` in title memory now, and
 /// records on `list` copies of the host's bytes into the readback buffer,
 /// for `frame-<n>-bytes.txt` ([`dump_bytes`]). `notes`: lines to print
@@ -768,7 +768,7 @@ pub(crate) fn draw_bytes(
             )
         };
         let Some(buffer) = buffer.filter(|_| made.is_ok()) else {
-            tracing::warn!("LARP_DUMP_DRAW_BYTES: the readback buffer could not be made");
+            tracing::warn!("PORT_DUMP_DRAW_BYTES: the readback buffer could not be made");
             return;
         };
         crate::hostmem::committed(crate::hostmem::Pool::Diagnostics, &heap, &buffer);
@@ -836,7 +836,7 @@ fn dump_bytes(frame: u64) {
     // SAFETY: the copies finished; the mapping spans the slots handed out.
     let host: &[u8] = unsafe {
         if bytes.buffer.Map(0, None, Some(&mut data)).is_err() {
-            tracing::warn!(frame, "LARP_DUMP_DRAW_BYTES: the readback buffer could not be mapped");
+            tracing::warn!(frame, "PORT_DUMP_DRAW_BYTES: the readback buffer could not be mapped");
             return;
         }
         std::slice::from_raw_parts(data.cast::<u8>(), (BYTES_SLOT * used) as usize)
@@ -925,13 +925,13 @@ fn dump_bytes(frame: u64) {
         title_unreadable = untitled,
         differ,
         no_room = full,
-        "draw bytes (LARP_DUMP_DRAW_BYTES): draws and views recorded, views whose host bytes could not be read, \
+        "draw bytes (PORT_DUMP_DRAW_BYTES): draws and views recorded, views whose host bytes could not be read, \
          whose title bytes could not, and whose two copies differ"
     );
     let Ok(mut file) = std::fs::File::create(folder.join(format!("frame-{frame}-bytes.txt"))) else { return };
     let _ = writeln!(
         file,
-        "draw bytes (LARP_DUMP_DRAW_BYTES): per draw (its line in frame-{frame}-ops.txt), the first bytes of each \
+        "draw bytes (PORT_DUMP_DRAW_BYTES): per draw (its line in frame-{frame}-ops.txt), the first bytes of each \
          buffer its program reads: title memory when the draw was recorded, the host copy read back on the draw's \
          list before it; words are 32-bit little-endian. The host copy is the one the layer's lookup gives now: a \
          host slot made earlier from another copy, or left null, is not seen here. A `slot@` line says what the host's \
@@ -967,7 +967,7 @@ struct Cells {
 #[cfg(feature = "diagnostics")]
 static CELL_READS: std::sync::Mutex<Option<Cells>> = std::sync::Mutex::new(None);
 
-/// With `LARP_DUMP_TARGETS`, in a listed frame: records copies of a grid
+/// With `PORT_DUMP_TARGETS`, in a listed frame: records copies of a grid
 /// of pixels of `texture` (a bound render target of 8-bit colour, level 0)
 /// into the readback buffer, and gives the grid's first slot. Called before
 /// and after a draw, the two say which of the grid's pixels the draw

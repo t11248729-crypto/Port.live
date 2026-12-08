@@ -45,26 +45,26 @@ pub enum ShaderError {
 /// translation is kept by what of them applies to its program instead,
 /// [`emit::rules_for`]), each as its tokens without comments, doc comments
 /// and `#[cfg(test)]` items (`build.rs`, `src_hash.rs`). A rebuild that
-/// changed no token of the code keeps them (the fork larp-amd, 4436f8f1);
+/// changed no token of the code keeps them (the fork port_live, 4436f8f1);
 /// a change to comments, documentation or tests alone does too.
-pub const SOURCES: &str = env!("LARP_SHADER_SOURCES");
+pub const SOURCES: &str = env!("PORT_SHADER_SOURCES");
 
 /// How many files [`SOURCES`] is the digest of.
-pub const SOURCE_FILES: &str = env!("LARP_SHADER_SOURCE_FILES");
+pub const SOURCE_FILES: &str = env!("PORT_SHADER_SOURCE_FILES");
 
-/// The switches the translation of a shader reads (`LARP_...`): part of
+/// The switches the translation of a shader reads (`PORT_...`): part of
 /// what a kept translation was made with.
 pub const SWITCHES: &[&str] = &[
-    "LARP_BVH_FENCES",
-    "LARP_DEFER_DISCARDS",
-    "LARP_HEAP_FIRST_LANE",
-    "LARP_HEAP_NONUNIFORM",
-    "LARP_HOST_WAVE",
-    "LARP_LOOP_REPORT",
-    "LARP_MESH_COUNTS",
-    "LARP_MESH_EDGE_FLAGS",
-    "LARP_SHADER_LOOP_LIMIT",
-    "LARP_SHADER_OPT",
+    "PORT_BVH_FENCES",
+    "PORT_DEFER_DISCARDS",
+    "PORT_HEAP_FIRST_LANE",
+    "PORT_HEAP_NONUNIFORM",
+    "PORT_HOST_WAVE",
+    "PORT_LOOP_REPORT",
+    "PORT_MESH_COUNTS",
+    "PORT_MESH_EDGE_FLAGS",
+    "PORT_SHADER_LOOP_LIMIT",
+    "PORT_SHADER_OPT",
 ];
 
 #[cfg(test)]

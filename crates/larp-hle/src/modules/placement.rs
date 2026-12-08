@@ -9,7 +9,7 @@
 //! better ones, and a host has kinds: cores with a larger shared cache, or
 //! cores of a faster class.
 //!
-//! `LARP_CORES` says what is done:
+//! `PORT_CORES` says what is done:
 //! - `fast`, the default: the threads that run the title are bound to the
 //!   host's better cores ([`better`]), with the layer's threads that do a
 //!   frame's work beside them, and the title's masks are not passed on: the
@@ -197,7 +197,7 @@ fn better() -> Option<u64> {
     Some(if under & fast != 0 { under & fast } else { fast })
 }
 
-/// What `LARP_CORES` asks for (the module's text).
+/// What `PORT_CORES` asks for (the module's text).
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     Fast,
@@ -209,17 +209,17 @@ enum Mode {
 fn mode() -> Mode {
     static MODE: OnceLock<Mode> = OnceLock::new();
     *MODE.get_or_init(|| {
-        let mode = match std::env::var("LARP_CORES").as_deref().map(str::trim) {
+        let mode = match std::env::var("PORT_CORES").as_deref().map(str::trim) {
             Ok("title") => Mode::Title,
             Ok("free") => Mode::Free,
             Ok("fast") | Err(_) => Mode::Fast,
             Ok(other) => {
-                tracing::warn!("thread placement: LARP_CORES={other} is none of fast, title and free; fast is used");
+                tracing::warn!("thread placement: PORT_CORES={other} is none of fast, title and free; fast is used");
                 Mode::Fast
             }
         };
         if mode == Mode::Free {
-            tracing::info!("thread placement: LARP_CORES=free; nothing is bound");
+            tracing::info!("thread placement: PORT_CORES=free; nothing is bound");
         }
         mode
     })

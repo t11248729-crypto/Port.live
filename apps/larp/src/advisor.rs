@@ -5,11 +5,11 @@
 //!    which can cause `0x887A0005` Device Lost crashes.
 //! 2. Whether desktop RAM is running below its SMBIOS rated speed (XMP/EXPO off).
 //!
-//! Set `LARP_NO_ADVISOR=1` to silence.
+//! Set `PORT_NO_ADVISOR=1` to silence.
 
 #[cfg(windows)]
 pub fn check() {
-    if std::env::var("LARP_NO_ADVISOR").is_ok_and(|v| v.trim() == "1") {
+    if std::env::var("PORT_NO_ADVISOR").is_ok_and(|v| v.trim() == "1") {
         return;
     }
 

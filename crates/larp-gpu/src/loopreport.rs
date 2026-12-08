@@ -1,4 +1,4 @@
-//! The loop report (diagnostics builds, `LARP_LOOP_REPORT=1`): which
+//! The loop report (diagnostics builds, `PORT_LOOP_REPORT=1`): which
 //! translated loops end at the translator's iteration limit and not by
 //! their own test (`larp_shader::emit::loop_report`).
 //!
@@ -39,7 +39,7 @@ fn made() -> Option<&'static Made> {
         crate::host::name(&buffer, || "loop report".into());
         tracing::debug!(
             slot = larp_shader::emit::loop_report_slot(),
-            "loop report: translated loops stopped by the iteration limit are named (LARP_LOOP_REPORT)"
+            "loop report: translated loops stopped by the iteration limit are named (PORT_LOOP_REPORT)"
         );
         Some(Made { buffer, data: data as usize })
     })

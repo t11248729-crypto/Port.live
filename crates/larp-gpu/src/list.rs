@@ -2162,7 +2162,7 @@ mod state {
     /// this thread (`crate::rootsize::bound`; 0: none, and always 0 on a
     /// build without the hooks): it goes with the view to the draws that
     /// use it. Diagnostics: the bind is counted, and with
-    /// `LARP_WRITERS=1` its binder noted, apart if the hooks are in and
+    /// `PORT_WRITERS=1` its binder noted, apart if the hooks are in and
     /// gave no size.
     fn root_size(compute: bool, uav: bool, slot: u32, address: u64) -> u64 {
         let size = crate::rootsize::bound(compute, uav, slot, address);

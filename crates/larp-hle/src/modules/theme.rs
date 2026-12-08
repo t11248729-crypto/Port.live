@@ -1,6 +1,6 @@
 //! A title bar that follows the Windows dark/light system theme.
 //!
-//! `LARP_DARK_TITLE`: unset or `auto` follows the system theme, `1` is always
+//! `PORT_DARK_TITLE`: unset or `auto` follows the system theme, `1` is always
 //! dark, `0` leaves the window alone. Ported from Darner (`theme.rs`, GPL-3.0-or-later).
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,7 +58,7 @@ mod imp {
     }
 
     pub(crate) fn apply(hwnd: HWND) {
-        let setting = std::env::var("LARP_DARK_TITLE")
+        let setting = std::env::var("PORT_DARK_TITLE")
             .or_else(|_| std::env::var("DARNER_DARK_TITLE"))
             .ok();
         let Some(dark) = wants_dark(Mode::parse(setting.as_deref()), apps_use_light_theme()) else {

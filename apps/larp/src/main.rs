@@ -30,7 +30,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 #[derive(Parser)]
 #[command(
     name = "larp",
-    version = option_env!("LARP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
+    version = option_env!("PORT_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
     about = "Run an Xbox Series title natively on Windows"
 )]
 struct Cli {
@@ -55,7 +55,7 @@ enum Command {
     },
     /// Aggregate the imports of every PE image under the given paths and
     /// show which ones our runtime covers. Defaults to the game directory
-    /// (`LARP_GAME_DIR`).
+    /// (`PORT_GAME_DIR`).
     Census {
         paths: Vec<PathBuf>,
         /// Do not count host pass-through as covered.
@@ -87,7 +87,7 @@ enum Command {
     /// translator and report what it cannot handle yet.
     Translate {
         paths: Vec<PathBuf>,
-        /// Check emitted DXIL with dxil.dll's validator (`LARP_DXIL`,
+        /// Check emitted DXIL with dxil.dll's validator (`PORT_DXIL`,
         /// else the newest Windows SDK's).
         #[arg(long)]
         validate: bool,
@@ -132,8 +132,8 @@ enum Command {
         #[arg(last = true)]
         title_args: Vec<String>,
     },
-    /// Show the paths the environment gives (`LARP_GAME_DIR`,
-    /// `LARP_CACHE_DIR`, `LARP_DATA_DIR`) and check them.
+    /// Show the paths the environment gives (`PORT_GAME_DIR`,
+    /// `PORT_CACHE_DIR`, `PORT_DATA_DIR`) and check them.
     Config,
     /// Bundle the latest logs and settings into a `.zip` with the Windows
     /// username stripped out for safe bug reports.
@@ -141,8 +141,8 @@ enum Command {
     /// Export a zero-bytecode PSO metadata manifest (`pso-manifest.bin`) from
     /// your local `cache/pipelines` folder for sharing or first-launch seeding.
     ExportPsoManifest {
-        /// Path to `cache/pipelines` (defaults to `LARP_PIPELINE_CACHE_DIR` or
-        /// `<LARP_CACHE_DIR>/pipelines`).
+        /// Path to `cache/pipelines` (defaults to `PORT_PIPELINE_CACHE_DIR` or
+        /// `<PORT_CACHE_DIR>/pipelines`).
         #[arg(long)]
         cache_dir: Option<PathBuf>,
         /// Output manifest file path.
@@ -229,9 +229,9 @@ fn main() -> Result<()> {
             list,
             jobs,
         } => {
-            // `LARP_VIEW_LIMIT=<null slot>`: translate as on a host whose view heap is capped
+            // `PORT_VIEW_LIMIT=<null slot>`: translate as on a host whose view heap is capped
             // there, with the end of the title's slots that follows from it.
-            if let Some(n) = view_limit_from_env(std::env::var("LARP_VIEW_LIMIT").ok().as_deref()) {
+            if let Some(n) = view_limit_from_env(std::env::var("PORT_VIEW_LIMIT").ok().as_deref()) {
                 larp_hle::translate_as_host(n);
             }
             translate::run(paths, validate, pipelines, list, jobs)
@@ -271,7 +271,7 @@ fn main() -> Result<()> {
         } => {
             let dir = match cache_dir {
                 Some(d) => d,
-                None => std::env::var_os("LARP_PIPELINE_CACHE_DIR")
+                None => std::env::var_os("PORT_PIPELINE_CACHE_DIR")
                     .filter(|v| !v.is_empty())
                     .map(PathBuf::from)
                     .map(Ok)
@@ -341,13 +341,13 @@ fn show_config() -> Result<()> {
     Ok(())
 }
 
-/// Paths given on the command line, or the game directory (`LARP_GAME_DIR`).
+/// Paths given on the command line, or the game directory (`PORT_GAME_DIR`).
 pub(crate) fn default_paths(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
     if !paths.is_empty() {
         return Ok(paths);
     }
     let game = larp_core::Config::load()?.game_dir;
-    anyhow::ensure!(game.is_some(), "no paths given and LARP_GAME_DIR is not set");
+    anyhow::ensure!(game.is_some(), "no paths given and PORT_GAME_DIR is not set");
     Ok(game.into_iter().collect())
 }
 

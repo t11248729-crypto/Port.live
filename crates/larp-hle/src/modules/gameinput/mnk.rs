@@ -1,4 +1,4 @@
-//! Mouse and keyboard as one gamepad (`LARP_MNK=1`; off unless set).
+//! Mouse and keyboard as one gamepad (`PORT_MNK=1`; off unless set).
 //!
 //! Ported from Darner (GPL-3.0, TrustNo1, git.gtahub.st/trustno1/Darner,
 //! release v2026.12.04.01: `crates/darner-hle/src/modules/gameinput.rs` and
@@ -6,10 +6,10 @@
 //! and the same mouse as there:
 //!
 //! - the mouse turns the title's camera 1:1 (`crate::mousehook`): Windows raw
-//!   input, no pointer speed or acceleration, `LARP_MOUSE_SENS` radians per
+//!   input, no pointer speed or acceleration, `PORT_MOUSE_SENS` radians per
 //!   count (default 0.0015) times the title's own zoom scale, `[` and `]` a
 //!   step of 15% down and up while playing (logged, not saved),
-//!   `LARP_MOUSE_INVERT_Y=1` turns up and down around;
+//!   `PORT_MOUSE_INVERT_Y=1` turns up and down around;
 //! - the mouse is captured (hidden, kept in the window) while the world is
 //!   played, and let go on pause menus, the map, the F10 menu, the title's
 //!   own menus, when the window loses focus, and with F6 (F6 again, or a
@@ -19,13 +19,13 @@
 //!   everywhere;
 //! - the keys: Darner's stand-in table (WASD move, I/J/K/L look, Z/C
 //!   triggers, Space, R, Shift and Ctrl, the letters by where they are on
-//!   the keyboard) plus `bindings.ini` (`LARP_MNK_BINDINGS`, Darner's file
+//!   the keyboard) plus `bindings.ini` (`PORT_MNK_BINDINGS`, Darner's file
 //!   format; unset: `bindings.ini` in the package's folder or `bin\`, else
 //!   Darner's own default): a key the file binds drives
-//!   only what the file says. `LARP_BINDINGS_ONLY=1`: the file's keys alone.
+//!   only what the file says. `PORT_BINDINGS_ONLY=1`: the file's keys alone.
 //!   In the driver's seat W and S are throttle and brake (RT, LT);
 //! - the weapon wheel: while it is open the mouse pushes the right stick
-//!   toward where it moves (`LARP_WHEEL_SENS`, default 0.008).
+//!   toward where it moves (`PORT_WHEEL_SENS`, default 0.008).
 //!
 //! Left out from Darner: the world map's mouse cursor and drag, mouse hover
 //! and clicks in the title's menus, mouse wheel bindings, the vehicle camera
@@ -68,27 +68,27 @@ fn var_f32(name: &str) -> Option<f32> {
         .filter(|v| v.is_finite())
 }
 
-/// Mouse and keyboard is on: `LARP_MNK=1` at the start, then the F10 menu's switch
+/// Mouse and keyboard is on: `PORT_MNK=1` at the start, then the F10 menu's switch
 /// ([`set_enabled`]).
 static ON: LazyLock<std::sync::atomic::AtomicBool> =
-    LazyLock::new(|| std::sync::atomic::AtomicBool::new(var_is("LARP_MNK", "1")));
-/// The mouse may turn the camera while mouse and keyboard is on (`LARP_NATIVE_MOUSE=0` never).
-static NATIVE_MOUSE_ALLOWED: LazyLock<bool> = LazyLock::new(|| !var_is("LARP_NATIVE_MOUSE", "0"));
-static MOUSE_INVERT_Y: LazyLock<bool> = LazyLock::new(|| var_is("LARP_MOUSE_INVERT_Y", "1"));
-static BINDINGS_ONLY: LazyLock<bool> = LazyLock::new(|| var_is("LARP_BINDINGS_ONLY", "1"));
+    LazyLock::new(|| std::sync::atomic::AtomicBool::new(var_is("PORT_MNK", "1")));
+/// The mouse may turn the camera while mouse and keyboard is on (`PORT_NATIVE_MOUSE=0` never).
+static NATIVE_MOUSE_ALLOWED: LazyLock<bool> = LazyLock::new(|| !var_is("PORT_NATIVE_MOUSE", "0"));
+static MOUSE_INVERT_Y: LazyLock<bool> = LazyLock::new(|| var_is("PORT_MOUSE_INVERT_Y", "1"));
+static BINDINGS_ONLY: LazyLock<bool> = LazyLock::new(|| var_is("PORT_BINDINGS_ONLY", "1"));
 static MOUSE_SENS_BITS: LazyLock<AtomicU32> = LazyLock::new(|| {
-    let sens = var_f32("LARP_MOUSE_SENS")
+    let sens = var_f32("PORT_MOUSE_SENS")
         .unwrap_or(DEFAULT_MOUSE_SENS)
         .clamp(MIN_MOUSE_SENS, MAX_MOUSE_SENS);
     AtomicU32::new(sens.to_bits())
 });
 static WHEEL_SENS: LazyLock<f32> = LazyLock::new(|| {
-    var_f32("LARP_WHEEL_SENS")
+    var_f32("PORT_WHEEL_SENS")
         .unwrap_or(DEFAULT_WHEEL_SENS)
         .clamp(0.0005, 0.1)
 });
 
-/// Mouse and keyboard is on (`LARP_MNK=1`, or the F10 menu's switch).
+/// Mouse and keyboard is on (`PORT_MNK=1`, or the F10 menu's switch).
 pub fn enabled() -> bool {
     ON.load(Ordering::Relaxed)
 }
@@ -106,13 +106,13 @@ pub fn set_enabled(on: bool) {
     tracing::info!(on, "mouse and keyboard: switched in the menu");
 }
 
-/// The mouse turns the camera (on with mouse and keyboard; `LARP_NATIVE_MOUSE=0` off).
+/// The mouse turns the camera (on with mouse and keyboard; `PORT_NATIVE_MOUSE=0` off).
 pub fn native_mouse_enabled() -> bool {
     enabled() && *NATIVE_MOUSE_ALLOWED
 }
 
 /// Whether the camera hook and the raw mouse input are put in place at the start, so the
-/// menu's switch can turn mouse and keyboard on later (`LARP_NATIVE_MOUSE=0`: not).
+/// menu's switch can turn mouse and keyboard on later (`PORT_NATIVE_MOUSE=0`: not).
 pub(crate) fn native_mouse_allowed() -> bool {
     *NATIVE_MOUSE_ALLOWED
 }
@@ -131,7 +131,7 @@ pub fn adjust_mouse_sensitivity(factor: f32) -> f32 {
     MOUSE_SENS_BITS.store(next.to_bits(), Ordering::Relaxed);
     tracing::info!(
         sensitivity = format_args!("{next:.5}"),
-        "mouse and keyboard: mouse sensitivity (LARP_MOUSE_SENS) now"
+        "mouse and keyboard: mouse sensitivity (PORT_MOUSE_SENS) now"
     );
     next
 }
@@ -268,7 +268,7 @@ const AXES: [&str; 10] = [
     "LookUp",
 ];
 
-/// Darner's own `bindings.ini`, for when `LARP_MNK_BINDINGS` names none.
+/// Darner's own `bindings.ini`, for when `PORT_MNK_BINDINGS` names none.
 const DEFAULT_BINDINGS: &str = "\
 Sensitivity = 0.135
 MoveUp = W
@@ -374,7 +374,7 @@ fn parse(file: &str) -> Result<Bindings, String> {
 }
 
 static BINDINGS: LazyLock<Bindings> = LazyLock::new(|| {
-    let (from, text) = match std::env::var_os("LARP_MNK_BINDINGS") {
+    let (from, text) = match std::env::var_os("PORT_MNK_BINDINGS") {
         Some(path) => match std::fs::read_to_string(&path) {
             Ok(text) => (path.to_string_lossy().into_owned(), text),
             Err(e) => {
@@ -489,7 +489,7 @@ pub fn printed_letters() -> [u8; 26] {
     })
 }
 
-/// The pad from `bindings.ini` alone (`LARP_BINDINGS_ONLY=1`). Driving, MoveUp
+/// The pad from `bindings.ini` alone (`PORT_BINDINGS_ONLY=1`). Driving, MoveUp
 /// and MoveDown also press the right and left triggers.
 fn bound_only_pad(keys: &[KeyState], b: &Bindings, driving: bool) -> PadState {
     let held = |vk: u8| {

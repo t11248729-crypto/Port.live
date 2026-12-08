@@ -318,7 +318,7 @@ static RELEASED: std::sync::Mutex<Vec<windows::Win32::Graphics::Direct3D12::ID3D
 /// title writes the slot again (`host::HostHeap::keep`), but at a frame reset (a respawn, an upscaler change in
 /// F10) the title makes its render targets anew in other slots and never writes the old ones again: they held a
 /// whole frame's targets of the old size (some 100, 0.4 to 0.9 GB on the card) for the rest of the run, and near
-/// the card's budget the driver moved hot resources to the PC's memory (2 to 8 fps until a restart; larp-amd
+/// the card's budget the driver moved hot resources to the PC's memory (2 to 8 fps until a restart; port_live
 /// issues 369, 389, 351). Such slots are made null, as they were before their view was made, a few seconds later
 /// on a thread of their own (`host::HostHeap::unmake_released`): a slot the title uses again is made again.
 pub(crate) fn released(texture: &windows::Win32::Graphics::Direct3D12::ID3D12Resource) {
@@ -864,12 +864,12 @@ fn mip_words(shape: u32, handle: u64) -> [u32; 2] {
 /// Kept for the run they took 16.7 GB after 70 minutes and the frame time
 /// doubled, which is the slowdown and the stuttering sound after long play.
 /// A descriptor names the view it was written with for a frame or a few, so
-/// the oldest of a million are long out of use. `LARP_OWNERLESS_VIEWS=<n>`
+/// the oldest of a million are long out of use. `PORT_OWNERLESS_VIEWS=<n>`
 /// keeps `n` (0: all, as before).
 fn ownerless_cap() -> usize {
     static CAP: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *CAP.get_or_init(|| {
-        std::env::var("LARP_OWNERLESS_VIEWS")
+        std::env::var("PORT_OWNERLESS_VIEWS")
             .ok()
             .and_then(|v| v.trim().parse().ok())
             .unwrap_or(1 << 20)

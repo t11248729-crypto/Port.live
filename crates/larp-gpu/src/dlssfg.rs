@@ -418,7 +418,7 @@ fn available_dlss() -> Result<u32, String> {
     if available != Some(1) {
         return Err(format!(
             "frame generation is not available (FrameGeneration.Available {available:?}, FeatureInitResult \
-             {init_result:?}; the model nvngx_dlssg.dll is looked for in the model folder LARP_DLSS_PATH)"
+             {init_result:?}; the model nvngx_dlssg.dll is looked for in the model folder PORT_DLSS_PATH)"
         ));
     }
     Ok(most.unwrap_or(1).clamp(1, MOST_GENERATED))

@@ -243,7 +243,7 @@ extern "system" fn window_proc(
     if larp_gpu::alt_enter(hwnd, message, wparam, lparam) {
         return 0;
     }
-    // Darner's mouse and keyboard (`LARP_MNK=1`) take the window's mouse and key messages
+    // Darner's mouse and keyboard (`PORT_MNK=1`) take the window's mouse and key messages
     // in place of the built-in mouse and keyboard, which then sees none of them.
     if let Some(answer) = mouse_and_keyboard(hwnd, message, wparam, lparam) {
         return answer;
@@ -301,7 +301,7 @@ pub(crate) fn end_title(why: &'static str, then: Box<dyn FnOnce() + Send>) {
 
 /// Set in the environment of a relaunched `larp`: an inherited handle
 /// of the process it replaces.
-const RELAUNCHED_FROM: &str = "LARP_RELAUNCHED_FROM";
+const RELAUNCHED_FROM: &str = "PORT_RELAUNCHED_FROM";
 
 /// Starts `larp` again with `args` (after the title has suspended); the
 /// new process waits until this one has ended.

@@ -1585,7 +1585,7 @@ pub(crate) fn let_go_idle() {
         let idle_ms = crate::host::ram_idle_ms(crate::host::available_physical_ram());
         // Not taken from upstream 8265eab: letting a window in the card's memory go after 2 s
         // when the card is at its target. An RX 6800 XT on 4.5 faulted in a freed heap of placed
-        // buffers right after loading a save (larp-amd issue 236); 4.5.1 waits as 4.4 did.
+        // buffers right after loading a save (port_live issue 236); 4.5.1 waits as 4.4 did.
         let idle: Vec<(u64, u64)> = map
             .iter()
             .filter(|(_, s)| {
@@ -1701,7 +1701,7 @@ pub(crate) fn memory_line() {
     );
     let [shapes, shapes_most, entries, room, free, ownerless, cap, entry_bytes] = crate::descriptor::views_counts();
     tracing::info!(
-        "  placed views' shapes {shapes} of {shapes_most}; views table {entries} entries ({} MB of room for {room},          {free} free for reuse), {ownerless} of them views without a resource (at most {cap}, LARP_OWNERLESS_VIEWS)",
+        "  placed views' shapes {shapes} of {shapes_most}; views table {entries} entries ({} MB of room for {room},          {free} free for reuse), {ownerless} of them views without a resource (at most {cap}, PORT_OWNERLESS_VIEWS)",
         (room * entry_bytes) >> 20,
     );
 }

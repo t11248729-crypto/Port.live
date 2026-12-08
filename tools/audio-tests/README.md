@@ -10,7 +10,7 @@ From the repository root:
 
 ```sh
 cargo test --locked --manifest-path tools/audio-tests/Cargo.toml --lib
-LARP_VOICE_LOG=1 cargo test --locked --manifest-path tools/audio-tests/Cargo.toml --lib --features diagnostics
+PORT_VOICE_LOG=1 cargo test --locked --manifest-path tools/audio-tests/Cargo.toml --lib --features diagnostics
 ```
 
 The concurrent decoder/mixer test must also run under ThreadSanitizer. An
@@ -27,7 +27,7 @@ cargo +nightly test -Zbuild-std --locked \
   --target aarch64-apple-darwin -- --test-threads=1
 ```
 
-Repeat with `LARP_VOICE_LOG=1` and `--features diagnostics` to exercise
+Repeat with `PORT_VOICE_LOG=1` and `--features diagnostics` to exercise
 diagnostic context reads alongside concurrent mixer updates.
 The explicit target keeps build scripts and proc macros uninstrumented;
 `--lib` avoids unrelated doctest sanitizer ABI flags. The in-module tests

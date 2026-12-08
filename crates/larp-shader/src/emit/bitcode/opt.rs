@@ -37,7 +37,7 @@
 //!   writable view of memory its read-only views lie in (one of the whole
 //!   graphics heap, where its constants are).
 //!
-//! Which passes run is `emit::shader_opt()` (`LARP_SHADER_OPT`), part of
+//! Which passes run is `emit::shader_opt()` (`PORT_SHADER_OPT`), part of
 //! the translation and so of the shader cache's key.
 
 use std::collections::HashMap;

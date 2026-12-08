@@ -6,7 +6,7 @@
     // local-light shadows per group, two console waves). Its stripped form (deep
     // `without_skips`, the two host waves exchanging) translates but stands on an RTX 5070 Ti
     // (driver 621.24) as 16 x 16-pixel blocks in every local-light shadow (issue #391: the
-    // "staircase" tiles); leaving the program out of the run (LARP_LEAVE_OUT) removes them,
+    // "staircase" tiles); leaving the program out of the run (PORT_LEAVE_OUT) removes them,
     // and the plain, PPPC and CBPPPC variants left out change nothing in the same scene.
     // As the console runs it, with each thread carrying two console lanes, the wave-wide
     // values (the first lane's tile word at 0x70-0xfc, `s_bcnt1` of VCC at 0x2adc and 0x4cf8
@@ -242,7 +242,7 @@
     // branches no meeting can be placed around), which a host of 32-lane waves refuses
     // (E_INVALIDARG on an RTX 5060 Ti, "Shader wants wave lane count of 64 but maximum wave
     // lane count for device is 32"): the dispatch is dropped every frame and the sun's direct
-    // light is missing, the scene looking overcast (iceboerg00/larp-amd#177). With two console
+    // light is missing, the scene looking overcast (port_live#177). With two console
     // lanes per host thread each host wave is a console wave, and the sun comes back (the
     // opening's cell, the boat at sea).
     (0xeae3498e6553afa8, Rule::LanePairs),

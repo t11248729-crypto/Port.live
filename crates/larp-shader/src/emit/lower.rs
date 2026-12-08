@@ -142,7 +142,7 @@ const TWO_PI: f32 = std::f32::consts::TAU;
 /// `s_sendmsg` id of a mesh or NGG stage's output allocation request.
 const GS_ALLOC_REQ: u16 = 9;
 
-/// `LARP_MESH_COUNTS=exact` (off by default; ported from Darner's `DARNER_MESH_COUNTS`): a mesh
+/// `PORT_MESH_COUNTS=exact` (off by default; ported from Darner's `DARNER_MESH_COUNTS`): a mesh
 /// program whose thread 0 requests the group's outputs (`s_sendmsg` GS_ALLOC_REQ) ahead of a
 /// barrier every thread passes once declares the counts it requested there
 /// ([`Lower::mesh_counts_now`]), not the declared maxima at its start, and culls primitives up
@@ -157,7 +157,7 @@ const GS_ALLOC_REQ: u16 = 9;
 pub(super) fn mesh_counts_exact() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var("LARP_MESH_COUNTS").is_ok_and(|v| v.trim().eq_ignore_ascii_case("exact"))
+        std::env::var("PORT_MESH_COUNTS").is_ok_and(|v| v.trim().eq_ignore_ascii_case("exact"))
     })
 }
 
@@ -358,7 +358,7 @@ struct Lower<'a> {
     flat: Option<V>,
     /// Mesh: IR blocks whose `s_barrier` is left out.
     no_barrier: HashSet<usize>,
-    /// Mesh with `LARP_MESH_COUNTS=exact` ([`mesh_counts_exact`]): the IR block whose first
+    /// Mesh with `PORT_MESH_COUNTS=exact` ([`mesh_counts_exact`]): the IR block whose first
     /// `s_barrier` is followed by the output counts, and the shared-memory dword the request
     /// is kept in (the next one: whether the request's own path exported a primitive).
     mesh_counts: Option<(usize, u32)>,
@@ -2126,10 +2126,10 @@ pub(super) fn host_is_amd() -> bool {
 
 /// Whether BVH builder (`is_spilled`) atomic instructions emit a UAV device
 /// memory fence (`dx.op.barrier(2)`): on by default on AMD GPUs (port of
-/// VIctory-Belobug-AMD `72e748ea` / Darner `builder_fences`), off by default
-/// on NVIDIA, and overrideable via `LARP_BVH_FENCES=0|1`.
+/// VIctory-Belobug-port_live `72e748ea` / Darner `builder_fences`), off by default
+/// on NVIDIA, and overrideable via `PORT_BVH_FENCES=0|1`.
 pub fn bvh_fences_enabled() -> bool {
-    match std::env::var("LARP_BVH_FENCES").ok().as_deref().map(str::trim) {
+    match std::env::var("PORT_BVH_FENCES").ok().as_deref().map(str::trim) {
         Some("1") => true,
         Some("0") => false,
         _ => HOST_IS_AMD.load(std::sync::atomic::Ordering::Relaxed),
@@ -2141,14 +2141,14 @@ static HOST_RDNA2: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 /// Tells the translator whether the host GPU is AMD RDNA 2 under Windows: an RX 6000 card by its
 /// PCI device id, or an AMD card the host's table does not know whose driver reports no byte
 /// offset views (`D3D12_OPTIONS22`), which every RDNA 2 card that lost the device did. An RX 7000
-/// or RX 9000 card is not RDNA 2 even when an old driver offers no byte offset views (larp-amd #80).
+/// or RX 9000 card is not RDNA 2 even when an old driver offers no byte offset views (port_live #80).
 pub fn set_host_rdna2(on: bool) {
     HOST_RDNA2.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Whether a heap index that is not marked non-uniform is read as one value for the wave
 /// (`WaveReadLaneFirst`) before its handle is made ([`super::shader::Shader::heap_handle`]):
-/// on by default on every AMD host, else off; `LARP_HEAP_FIRST_LANE=0|1` overrides.
+/// on by default on every AMD host, else off; `PORT_HEAP_FIRST_LANE=0|1` overrides.
 ///
 /// Why: AMD's Windows driver for RDNA 2 (amdxc64, GFX10.3) makes a wrong address from
 /// `createHandleFromHeap` with an index loaded per lane inside a pixel program's divergent
@@ -2159,26 +2159,26 @@ pub fn set_host_rdna2(on: bool) {
 /// An index without the non-uniform mark is the same in every lane by D3D12's rules, so this
 /// changes no result where the rules hold.
 pub fn heap_first_lane() -> bool {
-    match std::env::var("LARP_HEAP_FIRST_LANE").ok().as_deref().map(str::trim) {
+    match std::env::var("PORT_HEAP_FIRST_LANE").ok().as_deref().map(str::trim) {
         Some("1") => true,
         Some("0") => false,
         // On every AMD host (it was RX 6000 only): the same fault came on RDNA 3 in a fight with
         // the police (mesh 06a8af4c912176a2, pixel d36148c34da53e8c; RX 7900 XTX and RX 7800 XT,
-        // larp-amd issue 247), gone with it on, as upstream has it on every AMD card.
+        // port_live issue 247), gone with it on, as upstream has it on every AMD card.
         _ => HOST_IS_AMD.load(std::sync::atomic::Ordering::Relaxed),
     }
 }
 
 /// Whether a pixel program's `dx.op.discard; ret void` exits are made one exit
 /// (`Module::unify_pixel_discards`, as DXC's `UnifyFunctionExitNodes` leaves them).
-/// `LARP_DEFER_DISCARDS=1` turns it on, `0` or unset leaves it off.
+/// `PORT_DEFER_DISCARDS=1` turns it on, `0` or unset leaves it off.
 ///
-/// Why: a report of 0x887A0006 on RX 6000 (larp-amd pull request 61) traces the
+/// Why: a report of 0x887A0006 on RX 6000 (port_live pull request 61) traces the
 /// page faults to AMD's Windows compiler reviving killed quads in pixel programs with
 /// more than one discard exit ahead of whole-quad sampling. An alternative to
-/// `LARP_NO_LIVE_QUADS`, whose form makes the driver's compiler very slow on AMD.
+/// `PORT_NO_LIVE_QUADS`, whose form makes the driver's compiler very slow on AMD.
 pub fn defer_pixel_discards() -> bool {
-    matches!(std::env::var("LARP_DEFER_DISCARDS").ok().as_deref().map(str::trim), Some("1"))
+    matches!(std::env::var("PORT_DEFER_DISCARDS").ok().as_deref().map(str::trim), Some("1"))
 }
 
 /// Programs whose every non-constant heap index is marked non-uniform (`NonUniformResourceIndex`)
@@ -2195,7 +2195,7 @@ pub fn defer_pixel_discards() -> bool {
 /// On by default on [`set_host_rdna2`] AMD hosts with that one program. 3e7c51f5a390d0f0
 /// (indirect light, running at the crash in #19) is not in the default: one RX 6800 XT run with
 /// it marked (wizard369op/wizardslop issue #1) is all there is, so testers opt in.
-/// `LARP_HEAP_NONUNIFORM`: unset, empty or `default` the host's default; `on`/`1` the default
+/// `PORT_HEAP_NONUNIFORM`: unset, empty or `default` the host's default; `on`/`1` the default
 /// list on any host; `off`/`0`/`none` none; or hashes of 16 hex digits (`0x` allowed) separated
 /// by commas, which replace the list (`default` among them adds the default list). A value with
 /// none of these keeps the default. Marking every index of non-pixel programs made amdxc64 crash
@@ -2211,7 +2211,7 @@ pub fn heap_nonuniform_programs() -> Vec<u64> {
             Vec::new()
         }
     };
-    let value = std::env::var("LARP_HEAP_NONUNIFORM").unwrap_or_default();
+    let value = std::env::var("PORT_HEAP_NONUNIFORM").unwrap_or_default();
     parse_heap_nonuniform(&value, host(), RDNA2)
 }
 
@@ -3020,7 +3020,7 @@ impl<'a> Lower<'a> {
                     alloc_region.insert(b);
                 }
             }
-            // `LARP_MESH_COUNTS=exact`: the first block after the request that every thread
+            // `PORT_MESH_COUNTS=exact`: the first block after the request that every thread
             // passes once, with a barrier ahead of every export the request does not dominate.
             if mesh_counts_exact()
                 && let [a] = alloc[..]
@@ -6452,7 +6452,7 @@ impl<'a> Lower<'a> {
         Ok(())
     }
 
-    /// `LARP_MESH_COUNTS=exact`: the requesting thread keeps its request (m0: vertices in
+    /// `PORT_MESH_COUNTS=exact`: the requesting thread keeps its request (m0: vertices in
     /// bits 0-11, primitives from bit 12) and, as yet, no export of its own path.
     fn mesh_request(&mut self, inst: &Inst) -> Result<(), Why> {
         let Some((_, base)) = self.mesh_counts else {
@@ -6469,7 +6469,7 @@ impl<'a> Lower<'a> {
         Ok(())
     }
 
-    /// `LARP_MESH_COUNTS=exact`, after the group barrier past the request: the requested
+    /// `PORT_MESH_COUNTS=exact`, after the group barrier past the request: the requested
     /// counts (within the declared maxima), and where the request's own path exported, every
     /// primitive of them culled first (that path's culled primitive, left out there).
     fn mesh_counts_now(&mut self) {
@@ -7547,7 +7547,7 @@ impl<'a> Lower<'a> {
             self.s.op(self.cur, "barrier", Attr::NoDuplicate, void, 80, &[mode]);
         }
         if let Some(live) = live {
-            // AMD BVH structure builder atomic ordering (VIctory-Belobug-AMD 72e748ea /
+            // AMD BVH structure builder atomic ordering (VIctory-Belobug-port_live 72e748ea /
         // Darner builder_fences): ensures leaf/node writes before an atomic are visible
         // across threadgroups on AMD GPUs. Off by default on NVIDIA.
         if (name.starts_with("buffer_atomic") || name.starts_with("global_atomic"))
@@ -7578,7 +7578,7 @@ impl<'a> Lower<'a> {
         if let Some(s) = super::sites::Synthetic::of(&inst.machine) {
             return self.synthetic(inst, b, i, s).map_err(|why| unsupported(offset, why));
         }
-        // AMD BVH structure builder atomic ordering (VIctory-Belobug-AMD 72e748ea /
+        // AMD BVH structure builder atomic ordering (VIctory-Belobug-port_live 72e748ea /
         // Darner builder_fences): ensures leaf/node writes before an atomic are visible
         // across threadgroups on AMD GPUs. Off by default on NVIDIA.
         if (name.starts_with("buffer_atomic") || name.starts_with("global_atomic"))
@@ -7587,7 +7587,7 @@ impl<'a> Lower<'a> {
         {
             self.memory_fence();
         }
-        // (`LARP_MESH_COUNTS=exact`: the output counts follow the block's first barrier)
+        // (`PORT_MESH_COUNTS=exact`: the output counts follow the block's first barrier)
         let counts_here = name == "s_barrier"
             && matches!(self.mesh_counts, Some((at, _)) if at == b)
             && self.x.p.blocks[b].insts.iter().position(|i| i.name() == "s_barrier") == Some(i);
@@ -9498,7 +9498,7 @@ impl<'a> Lower<'a> {
         }
         // Not on an AMD host: AMD's D3D12 shader compiler (amdxc64.dll) crashes on what the
         // widening makes of such a program (an access violation while the pipeline is made,
-        // RX 9070 XT, compute program c1eee35dbc50a9ef; larp-amd #348), where the same program
+        // RX 9070 XT, compute program c1eee35dbc50a9ef; port_live #348), where the same program
         // with the handle non-uniform compiles. The handle is each lane's own there, as on
         // the other hosts' paths that do not widen.
         let widenable = matches!(self.x.native.io, StageIo::Cs(_))
@@ -14449,7 +14449,7 @@ impl<'a> Lower<'a> {
             return Err("a compressed export");
         }
         if self.alloc_region.contains(&b) {
-            // `LARP_MESH_COUNTS=exact`: the request's own path, ahead of the counts; its
+            // `PORT_MESH_COUNTS=exact`: the request's own path, ahead of the counts; its
             // primitive is culled with the rest after them (`mesh_counts_now`)
             if e.target == Target::Primitive
                 && let Some((_, base)) = self.mesh_counts

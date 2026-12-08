@@ -34,12 +34,12 @@ fn main() {
     }
     // The build the command line and `zip-logs` name: the tag the checkout is
     // at, with -dirty for local changes (`git describe`);
-    // LARP_RELEASE_VERSION for a build whose sources have no git (a release
+    // PORT_RELEASE_VERSION for a build whose sources have no git (a release
     // zip); and nothing, read as "source", otherwise. A rebuild picks up a
     // new tag: cargo watches .git/HEAD, not the tags.
     println!("cargo:rerun-if-changed=../../.git/HEAD");
-    println!("cargo:rerun-if-env-changed=LARP_RELEASE_VERSION");
-    let version = std::env::var("LARP_RELEASE_VERSION")
+    println!("cargo:rerun-if-env-changed=PORT_RELEASE_VERSION");
+    let version = std::env::var("PORT_RELEASE_VERSION")
         .ok()
         .map(|v| v.trim().to_owned())
         .filter(|v| !v.is_empty())
@@ -54,7 +54,7 @@ fn main() {
                 .filter(|v| !v.is_empty())
         });
     if let Some(version) = version {
-        println!("cargo:rustc-env=LARP_VERSION={version}");
+        println!("cargo:rustc-env=PORT_VERSION={version}");
     }
     replacements();
 }

@@ -1,6 +1,6 @@
 //! Native 1:1 mouse camera for the title (build 1.0.2.1; RVAs from the
-//! preferred base `0x140000000`), on with mouse and keyboard (`LARP_MNK=1`;
-//! `LARP_NATIVE_MOUSE=0` leaves the camera to the pad).
+//! preferred base `0x140000000`), on with mouse and keyboard (`PORT_MNK=1`;
+//! `PORT_NATIVE_MOUSE=0` leaves the camera to the pad).
 //!
 //! Ported from Darner (`crates/darner-hle/src/mousehook.rs`, GPL-3.0,
 //! TrustNo1, git.gtahub.st/trustno1/Darner, release v2026.12.04.01): the look
@@ -563,7 +563,7 @@ pub unsafe fn install(base: usize) {
     // loads, before there is a player).
     larp_gpu::pager::set_paused_probe(paused_for_streaming);
     if !mnk::native_mouse_allowed() {
-        tracing::info!("mouse and keyboard: native mouse camera off (LARP_NATIVE_MOUSE=0)");
+        tracing::info!("mouse and keyboard: native mouse camera off (PORT_NATIVE_MOUSE=0)");
         return;
     }
     let stub = match callhook::after_stub(look_returned) {

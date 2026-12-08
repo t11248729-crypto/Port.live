@@ -29,9 +29,9 @@
 //! made makes it itself, and a dispatch dropped meanwhile loses what later
 //! passes and frames read ([`Pending::lasting`]).
 //!
-//! With `LARP_PIPELINE_HOLD=drawn` ([`hold_drawn`]) the title is held only
+//! With `PORT_PIPELINE_HOLD=drawn` ([`hold_drawn`]) the title is held only
 //! for the pipelines draws and dispatches of earlier runs asked for (the
-//! drawn list, `LARP_KEEP_DRAWN`, and the dispatched list), queued ahead of
+//! drawn list, `PORT_KEEP_DRAWN`, and the dispatched list), queued ahead of
 //! the rest ([`Queue`]'s first lane). The rest is made after the hold, beside
 //! the title, by fewer workers at a lower priority ([`role`]).
 
@@ -369,7 +369,7 @@ fn env_bool_default(name: &str, default: bool) -> bool {
 
 fn preload_only() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| env_bool_default("LARP_PRELOAD", false))
+    *ON.get_or_init(|| env_bool_default("PORT_PRELOAD", false))
 }
 
 const GIB: u64 = 1024 * 1024 * 1024;
@@ -414,22 +414,22 @@ fn drawn_residency_ok() -> bool {
     check_commit_headroom(DRAWN_HEADROOM_MIN, 5_000, &LAST_MS, &PAUSED, "drawn")
 }
 
-/// `LARP_KEEP_GRAPHICS_PIPELINES` (`1` to enable; default off): keeps warmed
+/// `PORT_KEEP_GRAPHICS_PIPELINES` (`1` to enable; default off): keeps warmed
 /// graphics pipelines resident when Windows commit headroom is at least 8 GiB
-/// and `LARP_PRELOAD` is not active.
+/// and `PORT_PRELOAD` is not active.
 pub(crate) fn keep_graphics() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = !preload_only() && env_bool_default("LARP_KEEP_GRAPHICS_PIPELINES", false);
+        let on = !preload_only() && env_bool_default("PORT_KEEP_GRAPHICS_PIPELINES", false);
         if on {
             let startup_gb = crate::host::commit_headroom_bytes().map_or(0, |b| b / GIB);
             if startup_gb < 64 {
                 tracing::warn!(
                     commit_headroom_gb = startup_gb,
-                    "pipelines: LARP_KEEP_GRAPHICS_PIPELINES is on with under 64 GiB commit headroom; retention pauses below 8 GiB"
+                    "pipelines: PORT_KEEP_GRAPHICS_PIPELINES is on with under 64 GiB commit headroom; retention pauses below 8 GiB"
                 );
             } else {
-                tracing::info!(commit_headroom_gb = startup_gb, "pipelines: keeping warmed graphics pipelines resident (LARP_KEEP_GRAPHICS_PIPELINES)");
+                tracing::info!(commit_headroom_gb = startup_gb, "pipelines: keeping warmed graphics pipelines resident (PORT_KEEP_GRAPHICS_PIPELINES)");
             }
         }
         on
@@ -445,8 +445,8 @@ fn graphics_residency_ok() -> bool {
     check_commit_headroom(GRAPHICS_HEADROOM_MIN, 30_000, &LAST_MS, &PAUSED, "warmed")
 }
 
-/// `LARP_KEEP_DRAWN` / `LARP_KEEP_DRAWN_PIPELINES` (default on; `0` or `off`
-/// turns it off, also off under `LARP_PRELOAD=1`): the graphics pipelines draws
+/// `PORT_KEEP_DRAWN` / `PORT_KEEP_DRAWN_PIPELINES` (default on; `0` or `off`
+/// turns it off, also off under `PORT_PRELOAD=1`): the graphics pipelines draws
 /// ask for are listed on disk (`super::created::note_drawn`), and at the next
 /// start each listed one (plus any community manifest seed) is kept once made
 /// instead of being released for its blob. Released, the first draw with it
@@ -458,12 +458,12 @@ fn keep_drawn() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let on = !preload_only()
-            && env_bool_default("LARP_KEEP_DRAWN", true)
-            && env_bool_default("LARP_KEEP_DRAWN_PIPELINES", true);
+            && env_bool_default("PORT_KEEP_DRAWN", true)
+            && env_bool_default("PORT_KEEP_DRAWN_PIPELINES", true);
         tracing::info!(
             on,
             preload = preload_only(),
-            "pipelines: the ones draws asked for in earlier runs kept once made (LARP_KEEP_DRAWN / LARP_KEEP_DRAWN_PIPELINES)"
+            "pipelines: the ones draws asked for in earlier runs kept once made (PORT_KEEP_DRAWN / PORT_KEEP_DRAWN_PIPELINES)"
         );
         on
     })
@@ -476,7 +476,7 @@ fn drawn_before(key: &str) -> bool {
 }
 
 /// The keys of the graphics pipelines draws of earlier runs asked for
-/// (empty with `LARP_KEEP_DRAWN` off), read once.
+/// (empty with `PORT_KEEP_DRAWN` off), read once.
 fn drawn_list() -> &'static HashSet<String> {
     static DRAWN: OnceLock<HashSet<String>> = OnceLock::new();
     DRAWN.get_or_init(|| {
@@ -494,13 +494,13 @@ fn drawn_list() -> &'static HashSet<String> {
 }
 
 /// The keys of the compute pipelines dispatches of earlier runs asked for
-/// (empty with `LARP_KEEP_DRAWN` off), read once.
+/// (empty with `PORT_KEEP_DRAWN` off), read once.
 fn dispatched_list() -> &'static HashSet<String> {
     static DISPATCHED: OnceLock<HashSet<String>> = OnceLock::new();
     DISPATCHED.get_or_init(|| if keep_drawn() { super::created::dispatched() } else { HashSet::new() })
 }
 
-/// `LARP_PIPELINE_HOLD` (`all`, the default, or `drawn`): what the title is
+/// `PORT_PIPELINE_HOLD` (`all`, the default, or `drawn`): what the title is
 /// held at its menu for ([`holding_input`]) and its render phases wait for
 /// ([`wait_until_all_made`]).
 ///
@@ -517,20 +517,20 @@ fn dispatched_list() -> &'static HashSet<String> {
 ///   2,682; all of them while none is listed), and what the title asks for
 ///   meanwhile. The rest is made after the hold, beside the title,
 ///   by fewer workers at a lower priority ([`role`],
-///   `LARP_PIPELINE_BACKGROUND_THREADS`). A draw with one of them not made
+///   `PORT_PIPELINE_BACKGROUND_THREADS`). A draw with one of them not made
 ///   yet asks for it ahead of the rest and waits for it as with `all`
-///   ([`ready`]); with `LARP_PIPELINE_WAIT_MS` it is dropped for a frame
+///   ([`ready`]); with `PORT_PIPELINE_WAIT_MS` it is dropped for a frame
 ///   instead, never a draw or dispatch whose loss would last
 ///   ([`Pending::lasting`]).
 ///
 /// `drawn` stands as `all` when the drawn list has fewer than
-/// [`DRAWN_HOLD_MIN`] entries (a first run, `LARP_KEEP_DRAWN=0`): the world
+/// [`DRAWN_HOLD_MIN`] entries (a first run, `PORT_KEEP_DRAWN=0`): the world
 /// would start with most of what it draws not made.
 fn hold_drawn() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        if !parse_hold_drawn(std::env::var("LARP_PIPELINE_HOLD").ok().as_deref()) {
-            tracing::info!("pipelines: the title is held until every queued pipeline is made (LARP_PIPELINE_HOLD=all)");
+        if !parse_hold_drawn(std::env::var("PORT_PIPELINE_HOLD").ok().as_deref()) {
+            tracing::info!("pipelines: the title is held until every queued pipeline is made (PORT_PIPELINE_HOLD=all)");
             return false;
         }
         let drawn = drawn_list().len();
@@ -539,7 +539,7 @@ fn hold_drawn() -> bool {
                 drawn,
                 needed = DRAWN_HOLD_MIN,
                 keep_drawn = keep_drawn(),
-                "pipelines: LARP_PIPELINE_HOLD=drawn, but the drawn list is too short; the title is held until every \
+                "pipelines: PORT_PIPELINE_HOLD=drawn, but the drawn list is too short; the title is held until every \
                  queued pipeline is made"
             );
             return false;
@@ -551,7 +551,7 @@ fn hold_drawn() -> bool {
             every_compute_pipeline = dispatched == 0,
             background_workers = background_workers(),
             "pipelines: the title is held for the pipelines draws and dispatches of earlier runs asked for, the \
-             rest is made after it in the background (LARP_PIPELINE_HOLD=drawn)"
+             rest is made after it in the background (PORT_PIPELINE_HOLD=drawn)"
         );
         true
     })
@@ -564,12 +564,12 @@ fn parse_hold_drawn(value: Option<&str>) -> bool {
     value.is_some_and(|v| v.trim().eq_ignore_ascii_case("drawn"))
 }
 
-/// `LARP_PIPELINE_BACKGROUND_THREADS` (1 to 32, default 2): the workers
+/// `PORT_PIPELINE_BACKGROUND_THREADS` (1 to 32, default 2): the workers
 /// that make the rest after a `drawn` hold ([`role`]). Beside them one
 /// worker makes only what the title waits for.
 fn background_workers() -> usize {
     static COUNT: OnceLock<usize> = OnceLock::new();
-    *COUNT.get_or_init(|| parse_background_workers(std::env::var("LARP_PIPELINE_BACKGROUND_THREADS").ok().as_deref()))
+    *COUNT.get_or_init(|| parse_background_workers(std::env::var("PORT_PIPELINE_BACKGROUND_THREADS").ok().as_deref()))
 }
 
 fn parse_background_workers(value: Option<&str>) -> usize {
@@ -710,16 +710,16 @@ fn parse_wait_budget(raw: Option<&str>) -> Option<Duration> {
     (ms > 0).then(|| Duration::from_millis(ms))
 }
 
-/// Opt-in per-frame wait budget (`LARP_PIPELINE_WAIT_MS=<ms>`) for
+/// Opt-in per-frame wait budget (`PORT_PIPELINE_WAIT_MS=<ms>`) for
 /// non-lasting graphics pipelines. Unset or 0 keeps the default wait path.
 fn pipeline_wait_budget() -> Option<Duration> {
     static BUDGET: OnceLock<Option<Duration>> = OnceLock::new();
     *BUDGET.get_or_init(|| {
-        let budget = parse_wait_budget(std::env::var("LARP_PIPELINE_WAIT_MS").ok().as_deref());
+        let budget = parse_wait_budget(std::env::var("PORT_PIPELINE_WAIT_MS").ok().as_deref());
         if let Some(d) = budget {
             tracing::info!(
                 budget_ms = d.as_millis() as u64,
-                "pipelines: graphics pipelines use opt-in per-frame wait budget (LARP_PIPELINE_WAIT_MS)"
+                "pipelines: graphics pipelines use opt-in per-frame wait budget (PORT_PIPELINE_WAIT_MS)"
             );
         }
         budget
@@ -729,8 +729,8 @@ fn pipeline_wait_budget() -> Option<Duration> {
 const DEFAULT_ASYNC_WAIT_MS: u64 = 8;
 
 /// During active gameplay (`!holding_input()`), non-lasting graphics pipelines
-/// default to a bounded worker wait (`LARP_PIPELINE_ASYNC`, default on, 8 ms)
-/// unless `LARP_PIPELINE_WAIT_MS` overrides it or `LARP_PIPELINE_ASYNC=0`
+/// default to a bounded worker wait (`PORT_PIPELINE_ASYNC`, default on, 8 ms)
+/// unless `PORT_PIPELINE_WAIT_MS` overrides it or `PORT_PIPELINE_ASYNC=0`
 /// restores synchronous title-thread compilation.
 fn effective_wait_budget() -> Option<Duration> {
     if let Some(explicit) = pipeline_wait_budget() {
@@ -738,11 +738,11 @@ fn effective_wait_budget() -> Option<Duration> {
     }
     static ASYNC_ON: OnceLock<bool> = OnceLock::new();
     let async_on = *ASYNC_ON.get_or_init(|| {
-        let on = env_bool_default("LARP_PIPELINE_ASYNC", true);
+        let on = env_bool_default("PORT_PIPELINE_ASYNC", true);
         tracing::info!(
             on,
             budget_ms = DEFAULT_ASYNC_WAIT_MS,
-            "pipelines: non-lasting graphics pipelines use async worker budget in play (LARP_PIPELINE_ASYNC)"
+            "pipelines: non-lasting graphics pipelines use async worker budget in play (PORT_PIPELINE_ASYNC)"
         );
         on
     });
@@ -791,7 +791,7 @@ pub(crate) fn feed_watchdog_at(at: usize) {
 
 /// Whether the watchdog is fed for the whole run and not only while a title
 /// thread waits for a pipeline: with GPU-based validation on
-/// (`LARP_D3D12_GBV` with the debug layer; `crate::host`). Validation
+/// (`PORT_D3D12_GBV` with the debug layer; `crate::host`). Validation
 /// patches every shader, a pipeline's first use then takes a third of a
 /// second to a second with no title thread in [`wait_for`], and the
 /// world's first frame outlasts the watchdog's 30 seconds (one run
@@ -800,8 +800,8 @@ pub(crate) fn feed_watchdog_at(at: usize) {
 fn feeds_always() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var_os("LARP_D3D12_DEBUG").is_some()
-            && std::env::var_os("LARP_D3D12_GBV").is_some()
+        std::env::var_os("PORT_D3D12_DEBUG").is_some()
+            && std::env::var_os("PORT_D3D12_GBV").is_some()
     })
 }
 
@@ -1254,7 +1254,7 @@ pub(crate) fn shared(p: Pending) -> Arc<Pending> {
 }
 
 /// Hands `p` to the workers unless it is queued or made, or one of its
-/// shaders is skipped (`LARP_SKIP_PIPELINES`).
+/// shaders is skipped (`PORT_SKIP_PIPELINES`).
 fn queue(p: &Arc<Pending>) {
     // One made and released already has its blob: its first draw makes it.
     if p.warmed.load(Ordering::Relaxed) {
@@ -1517,7 +1517,7 @@ pub fn wait_until_all_made() {
             ms = began.elapsed().as_millis() as u64,
             still_made_in_the_background = WAITING.load(Ordering::Relaxed),
             "pipelines: the title's render phases are built, it was held until those drawn and dispatched before \
-             were made (LARP_PIPELINE_HOLD=drawn)"
+             were made (PORT_PIPELINE_HOLD=drawn)"
         );
         return;
     }
@@ -1580,7 +1580,7 @@ fn progress() {
                     s = since.elapsed().as_secs(),
                     workers_raised_for_waits = RAISED.load(Ordering::Relaxed),
                     "pipelines: the rest is made, in the background since the title got its input \
-                     (LARP_PIPELINE_HOLD=drawn)"
+                     (PORT_PIPELINE_HOLD=drawn)"
                 );
             }
             let waiting = counted.load(Ordering::Relaxed);
@@ -1606,7 +1606,7 @@ fn progress() {
                             made_in_the_background = WAITING.load(Ordering::Relaxed),
                             background_workers = background_workers(),
                             "pipelines: those drawn and dispatched before are made, the title gets its input \
-                             (LARP_PIPELINE_HOLD=drawn)"
+                             (PORT_PIPELINE_HOLD=drawn)"
                         );
                     } else {
                         tracing::info!(
@@ -1881,8 +1881,8 @@ fn next(index: usize, workers: usize) -> Option<(Arc<Pending>, bool)> {
 /// 83,579 listed pipelines anew in 253 s.
 fn worker_count() -> usize {
     let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let env_val = std::env::var("LARP_PRELOAD_THREADS")
-        .or_else(|_| std::env::var("LARP_PRELOAD_CPU"))
+    let env_val = std::env::var("PORT_PRELOAD_THREADS")
+        .or_else(|_| std::env::var("PORT_PRELOAD_CPU"))
         .ok();
     let workers = match env_val.as_deref().map(|s| s.trim().to_ascii_lowercase()).as_deref() {
         Some("low") => (logical / 4).max(1),
@@ -1893,7 +1893,7 @@ fn worker_count() -> usize {
         None => (logical * 3 / 4).clamp(2, 24),
     };
     // On AMD the default is at most 8: the driver's compiler (amdxc64) crashes under parallel
-    // load (gamingwithhomie/larp #208, v1.1.12-amd); LARP_PRELOAD_THREADS still wins.
+    // load (gamingwithhomie/larp #208, v1.1.12-port_live); PORT_PRELOAD_THREADS still wins.
     let workers = if env_val.is_none() && larp_shader::emit::host_is_amd_now() { workers.min(8) } else { workers };
     tracing::info!(workers, "host pipeline workers: started");
     workers
@@ -2018,14 +2018,14 @@ fn say_drained() {
 
 /// Breakable-glass alpha prepass pixel shader that crashes AMD's `amdxc64`
 /// shader compiler on RX 9060 XT / 9070 XT (RDNA 3/4). Skipped automatically
-/// on AMD GPUs unless `LARP_AMD_GLASS_PREPASS=1`.
+/// on AMD GPUs unless `PORT_AMD_GLASS_PREPASS=1`.
 const AMD_GLASS_PREPASS: &str = "cad3ecfdcdcf2a7d";
 
-/// Shader hashes whose pipelines are skipped via `LARP_LEAVE_OUT=<hash>[,...]`.
+/// Shader hashes whose pipelines are skipped via `PORT_LEAVE_OUT=<hash>[,...]`.
 fn leave_out() -> &'static [String] {
     static HASHES: OnceLock<Vec<String>> = OnceLock::new();
     HASHES.get_or_init(|| {
-        std::env::var("LARP_LEAVE_OUT")
+        std::env::var("PORT_LEAVE_OUT")
             .unwrap_or_default()
             .split(',')
             .map(|h| h.trim().to_ascii_lowercase())
@@ -2036,7 +2036,7 @@ fn leave_out() -> &'static [String] {
 
 fn amd_glass_left_out(shaders: &[Arc<Shader>]) -> bool {
     static KEEP: OnceLock<bool> = OnceLock::new();
-    if *KEEP.get_or_init(|| std::env::var_os("LARP_AMD_GLASS_PREPASS").is_some_and(|v| v == "1")) {
+    if *KEEP.get_or_init(|| std::env::var_os("PORT_AMD_GLASS_PREPASS").is_some_and(|v| v == "1")) {
         return false;
     }
     static IS_AMD: OnceLock<bool> = OnceLock::new();
@@ -2047,13 +2047,13 @@ fn amd_glass_left_out(shaders: &[Arc<Shader>]) -> bool {
 /// Mesh program at whose `DispatchMesh` AMD's RX 9000 driver loses the device
 /// (page fault, 0x887A0006): every GPU crash record with breadcrumbs from an
 /// RX 9000 card that stopped at one of two programs stopped at this one or at
-/// [`AMD_MESH_ASKED`] (larp-amd #65 on an RX 9060 XT, play logs 18 and 20 at the
+/// [`AMD_MESH_ASKED`] (port_live #65 on an RX 9060 XT, play logs 18 and 20 at the
 /// gun shop; wizardslop #10, the zoom-in at the bachelor party). Left out by
 /// default on an RX 9000 card ([`amd_leave_out`]).
 const AMD_MESH_RX9000: &str = "06a8af4c912176a2";
 
-/// The other mesh program such records stopped at (larp-amd #68 on an RX 9070 XT,
-/// play log 17). Fewer reports: left out only when `LARP_AMD_LEAVE_OUT` names it.
+/// The other mesh program such records stopped at (port_live #68 on an RX 9070 XT,
+/// play log 17). Fewer reports: left out only when `PORT_AMD_LEAVE_OUT` names it.
 const AMD_MESH_ASKED: &str = "4cc64e0e379e2541";
 
 /// Whether an AMD card's PCI device id is an RX 9000 card (RDNA 4: Navi 48
@@ -2062,7 +2062,7 @@ fn amd_rx9000(device_id: u32) -> bool {
     device_id & 0xff00 == 0x7500
 }
 
-/// The programs `LARP_AMD_LEAVE_OUT` leaves out on an AMD card: unset or
+/// The programs `PORT_AMD_LEAVE_OUT` leaves out on an AMD card: unset or
 /// `default`, [`AMD_MESH_RX9000`] on an RX 9000 card and none on others; `off`
 /// (or `0`, `none`), none; else a list of `default`, `on` (or `1`: that
 /// program on any AMD card, an RX 7000 too) and 16-digit hashes, as
@@ -2095,7 +2095,7 @@ fn amd_leave_out() -> &'static [String] {
         let ids = crate::host::host().and_then(|h| h.adapter_ids());
         match ids {
             Some((0x1002, device)) => {
-                amd_leave_out_list(std::env::var("LARP_AMD_LEAVE_OUT").ok().as_deref(), amd_rx9000(device))
+                amd_leave_out_list(std::env::var("PORT_AMD_LEAVE_OUT").ok().as_deref(), amd_rx9000(device))
             }
             _ => Vec::new(),
         }
@@ -2106,10 +2106,10 @@ fn amd_leave_out() -> &'static [String] {
 fn amd_leave_out_why(hash: &str) -> &'static str {
     match hash {
         AMD_MESH_RX9000 => {
-            "AMD RX 9000: the driver loses the device at this mesh program's dispatch (LARP_AMD_LEAVE_OUT=off draws it)"
+            "AMD RX 9000: the driver loses the device at this mesh program's dispatch (PORT_AMD_LEAVE_OUT=off draws it)"
         }
-        AMD_MESH_ASKED => "AMD: named in LARP_AMD_LEAVE_OUT (mesh program of a second crash record)",
-        _ => "AMD: named in LARP_AMD_LEAVE_OUT",
+        AMD_MESH_ASKED => "AMD: named in PORT_AMD_LEAVE_OUT (mesh program of a second crash record)",
+        _ => "AMD: named in PORT_AMD_LEAVE_OUT",
     }
 }
 
@@ -2120,17 +2120,17 @@ fn say_left_out() {
     SAID.call_once(|| {
         let mut out: Vec<String> = Vec::new();
         for h in leave_out() {
-            out.push(format!("{h} (named in LARP_LEAVE_OUT)"));
+            out.push(format!("{h} (named in PORT_LEAVE_OUT)"));
         }
         for h in amd_leave_out() {
             if !leave_out().contains(h) {
                 out.push(format!("{h} ({})", amd_leave_out_why(h)));
             }
         }
-        let glass_kept = std::env::var_os("LARP_AMD_GLASS_PREPASS").is_some_and(|v| v == "1");
+        let glass_kept = std::env::var_os("PORT_AMD_GLASS_PREPASS").is_some_and(|v| v == "1");
         if crate::host::host().is_some_and(|h| h.is_amd()) && !glass_kept {
             out.push(format!(
-                "{AMD_GLASS_PREPASS} (AMD amdxc64 breakable-glass prepass crash workaround, LARP_AMD_GLASS_PREPASS=1 keeps it)"
+                "{AMD_GLASS_PREPASS} (AMD amdxc64 breakable-glass prepass crash workaround, PORT_AMD_GLASS_PREPASS=1 keeps it)"
             ));
         }
         let driver = crate::host::host()
@@ -2152,13 +2152,13 @@ fn say_left_out() {
 fn left_out(shaders: &[Arc<Shader>]) -> Option<&'static str> {
     say_left_out();
     if !leave_out().is_empty() && shaders.iter().any(|s| leave_out().contains(&s.hash)) {
-        return Some("named in LARP_LEAVE_OUT");
+        return Some("named in PORT_LEAVE_OUT");
     }
     if let Some(s) = shaders.iter().find(|s| amd_leave_out().iter().any(|h| s.hash.eq_ignore_ascii_case(h))) {
         return Some(amd_leave_out_why(&s.hash.to_ascii_lowercase()));
     }
     if amd_glass_left_out(shaders) {
-        return Some("AMD amdxc64 breakable-glass prepass crash workaround (LARP_AMD_GLASS_PREPASS=1 keeps it)");
+        return Some("AMD amdxc64 breakable-glass prepass crash workaround (PORT_AMD_GLASS_PREPASS=1 keeps it)");
     }
     None
 }

@@ -74,7 +74,7 @@ pub(crate) fn counts() -> (u64, u64) {
 /// ([`build`]): the package version, the loop limit, the view heap's null
 /// slot and the end of the title's slots there (the caller probes them
 /// first), the wave forms, the BVH fences, the heap index forms, the
-/// programs marked non-uniform, every `LARP_` switch a translation reads
+/// programs marked non-uniform, every `PORT_` switch a translation reads
 /// (`larp_shader::SWITCHES`) and the clean-up passes.
 fn host_values(hash: &mut blake3::Hasher) {
     hash.update(env!("CARGO_PKG_VERSION").as_bytes());
@@ -96,7 +96,7 @@ fn host_values(hash: &mut blake3::Hasher) {
     // with the 32-lane forms what does not translate for 64.
     hash.update(&larp_shader::emit::host_max_wave().to_le_bytes());
     // And the programs whose heap indices are marked non-uniform: their default list
-    // depends on the host (RDNA 2), not only on LARP_HEAP_NONUNIFORM.
+    // depends on the host (RDNA 2), not only on PORT_HEAP_NONUNIFORM.
     for program in larp_shader::emit::heap_nonuniform_programs() {
         hash.update(&program.to_le_bytes());
     }
@@ -112,11 +112,11 @@ fn host_values(hash: &mut blake3::Hasher) {
         hash.update(&[0]);
     }
     // And which clean-up passes ran over the translated code.
-    // And `LARP_NO_LIVE_QUADS` as it comes out on this host, an AMD card's default included
+    // And `PORT_NO_LIVE_QUADS` as it comes out on this host, an AMD card's default included
     // (the host device is made by now): nothing when it takes no program, so the keys of
     // other hosts stay as they were. The learned list is keyed per program (`cached`).
     if let Some(value) = larp_shader::emit::no_live_quads_key() {
-        hash.update(b"LARP_NO_LIVE_QUADS=");
+        hash.update(b"PORT_NO_LIVE_QUADS=");
         hash.update(value.as_bytes());
         hash.update(&[0]);
     }
@@ -192,7 +192,7 @@ static REVISIONS_KEY: OnceLock<[u8; 32]> = OnceLock::new();
 /// their code without comments, doc comments and tests: the rules by hash
 /// are not among them, each program's key takes its own, [`cached`]) with
 /// this file's code likewise (the entries' encoding,
-/// `LARP_SHADER_CACHE_SOURCE` from `build.rs`): [`keyed_by`].
+/// `PORT_SHADER_CACHE_SOURCE` from `build.rs`): [`keyed_by`].
 fn build() -> &'static [u8; 32] {
     static BUILD: OnceLock<[u8; 32]> = OnceLock::new();
     BUILD.get_or_init(|| {
@@ -200,7 +200,7 @@ fn build() -> &'static [u8; 32] {
         if limit != larp_shader::emit::DEFAULT_LOOP_LIMIT {
             tracing::info!(
                 limit,
-                "LARP_SHADER_LOOP_LIMIT: translated loops stop sooner"
+                "PORT_SHADER_LOOP_LIMIT: translated loops stop sooner"
             );
         }
         crate::descriptor::host::probe_view_limit();
@@ -215,7 +215,7 @@ fn build() -> &'static [u8; 32] {
         let by_sources = {
             let mut hash = blake3::Hasher::new();
             hash.update(b"translator by sources\0");
-            for source in [larp_shader::SOURCES, env!("LARP_SHADER_CACHE_SOURCE")] {
+            for source in [larp_shader::SOURCES, env!("PORT_SHADER_CACHE_SOURCE")] {
                 hash.update(&(source.len() as u64).to_le_bytes());
                 hash.update(source.as_bytes());
             }
@@ -227,7 +227,7 @@ fn build() -> &'static [u8; 32] {
         let keyed = keyed_by(
             larp_shader::emit::key::manifest(),
             larp_shader::SOURCES,
-            env!("LARP_SHADER_CACHE_SOURCE"),
+            env!("PORT_SHADER_CACHE_SOURCE"),
             &host_signature(),
             &revisions,
             stale,

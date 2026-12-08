@@ -1,4 +1,4 @@
-//! PIX on Windows (`LARP_PIX=1`): Microsoft's capture libraries loaded
+//! PIX on Windows (`PORT_PIX=1`): Microsoft's capture libraries loaded
 //! before the host device is made.
 //!
 //! PIX takes a GPU capture (a frame's D3D12 calls, each timed when it is
@@ -39,11 +39,11 @@ fn installed() -> Option<PathBuf> {
 
 /// Loads the capture libraries if the switch is set; says which, or why not.
 pub(crate) fn load() {
-    if std::env::var_os("LARP_PIX").is_none() {
+    if std::env::var_os("PORT_PIX").is_none() {
         return;
     }
     let Some(folder) = installed() else {
-        tracing::warn!("PIX (LARP_PIX): no WinPixGpuCapturer.dll under %ProgramFiles%\\Microsoft PIX; not loaded");
+        tracing::warn!("PIX (PORT_PIX): no WinPixGpuCapturer.dll under %ProgramFiles%\\Microsoft PIX; not loaded");
         return;
     };
     for name in ["WinPixGpuCapturer.dll", "WinPixTimingCapturer.dll"] {
@@ -53,12 +53,12 @@ pub(crate) fn load() {
         let module = unsafe { LoadLibraryW(wide.as_ptr()) };
         if module.is_null() {
             let error = std::io::Error::last_os_error();
-            tracing::warn!(path = %path.display(), %error, "PIX (LARP_PIX): a capture library did not load");
+            tracing::warn!(path = %path.display(), %error, "PIX (PORT_PIX): a capture library did not load");
         } else {
             if name == "WinPixGpuCapturer.dll" {
                 CAPTURING.store(true, Ordering::Relaxed);
             }
-            tracing::debug!(path = %path.display(), "PIX (LARP_PIX): capture library loaded; PIX can attach to the process");
+            tracing::debug!(path = %path.display(), "PIX (PORT_PIX): capture library loaded; PIX can attach to the process");
         }
     }
 }

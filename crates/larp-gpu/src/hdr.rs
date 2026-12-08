@@ -1,4 +1,4 @@
-//! HDR10 presentation (`LARP_HDR=auto|1|0`, default `auto`): queries the host
+//! HDR10 presentation (`PORT_HDR=auto|1|0`, default `auto`): queries the host
 //! display's HDR luminance via `IDXGIOutput6::GetDesc1` (matching the window's
 //! monitor when known) for `XDisplayTryEnableHdrMode` and configures the swap
 //! chain color space (`DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020`).
@@ -42,14 +42,14 @@ fn parse_hdr_mode(value: Option<&str>) -> HdrMode {
 fn hdr_mode() -> HdrMode {
     static MODE: OnceLock<HdrMode> = OnceLock::new();
     *MODE.get_or_init(|| {
-        let raw = std::env::var("LARP_HDR")
+        let raw = std::env::var("PORT_HDR")
             .or_else(|_| std::env::var("DARNER_HDR"))
             .ok();
         parse_hdr_mode(raw.as_deref())
     })
 }
 
-/// Whether HDR10 presentation is allowed (`LARP_HDR` is `auto` or `1`).
+/// Whether HDR10 presentation is allowed (`PORT_HDR` is `auto` or `1`).
 pub fn hdr_enabled() -> bool {
     hdr_mode() != HdrMode::Off
 }
@@ -72,11 +72,11 @@ pub fn hdr_active() -> bool {
     HDR_ACTIVE.load(Ordering::Relaxed)
 }
 
-/// SDR UI paper white brightness in nits on an HDR10 output (`LARP_HDR_PAPER_WHITE`, 80..=500, default 150).
+/// SDR UI paper white brightness in nits on an HDR10 output (`PORT_HDR_PAPER_WHITE`, 80..=500, default 150).
 pub fn paper_white() -> f32 {
     static NITS: OnceLock<f32> = OnceLock::new();
     *NITS.get_or_init(|| {
-        std::env::var("LARP_HDR_PAPER_WHITE")
+        std::env::var("PORT_HDR_PAPER_WHITE")
             .or_else(|_| std::env::var("DARNER_HDR_PAPER_WHITE"))
             .ok()
             .and_then(|s| s.trim().parse::<f32>().ok())
@@ -151,7 +151,7 @@ fn output_desc() -> Option<DXGI_OUTPUT_DESC1> {
 }
 
 /// Host display HDR luminance `[min, max, max_full_frame]` in nits when
-/// `LARP_HDR` is `auto` or `1` and the active display is in HDR mode.
+/// `PORT_HDR` is `auto` or `1` and the active display is in HDR mode.
 pub fn display_info() -> Option<[f32; 3]> {
     if !hdr_enabled() {
         return None;
@@ -183,7 +183,7 @@ pub fn display_info() -> Option<[f32; 3]> {
         }
         return None;
     }
-    let override_max = std::env::var("LARP_HDR_MAX_NITS")
+    let override_max = std::env::var("PORT_HDR_MAX_NITS")
         .or_else(|_| std::env::var("DARNER_HDR_MAX_NITS"))
         .ok()
         .and_then(|v| v.trim().parse::<f32>().ok())

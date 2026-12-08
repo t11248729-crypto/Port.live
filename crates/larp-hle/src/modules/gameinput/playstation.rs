@@ -7,7 +7,7 @@
 //! sends the pad the motor speeds the title last asked for. By default XInput
 //! has priority over HID, since a remapper can present the same pad twice.
 //!
-//! `LARP_DS_TRIGGERS=1` also forwards the title's adaptive-trigger effects
+//! `PORT_DS_TRIGGERS=1` also forwards the title's adaptive-trigger effects
 //! to a DualSense (off by default).
 //!
 //! The DualShock 4 reading and the rumble reports (both pads, with the CRC
@@ -106,13 +106,13 @@ pub(super) mod title_presets {
     }
 }
 
-/// `LARP_DS_TRIGGERS=1`: forward the title's DualSense effects & trigger rumble.
-/// `LARP_DS_TRIGGERS=2`: fixed strong feedback test on both triggers.
-/// `LARP_DS_TRIGGERS=3`: the title's PlayStation preset demo (left = brake curve, right = rifle break).
+/// `PORT_DS_TRIGGERS=1`: forward the title's DualSense effects & trigger rumble.
+/// `PORT_DS_TRIGGERS=2`: fixed strong feedback test on both triggers.
+/// `PORT_DS_TRIGGERS=3`: the title's PlayStation preset demo (left = brake curve, right = rifle break).
 pub(super) fn enabled() -> bool {
     static ENABLED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
         matches!(
-            std::env::var("LARP_DS_TRIGGERS").as_deref(),
+            std::env::var("PORT_DS_TRIGGERS").as_deref(),
             Ok("1" | "2" | "3")
         )
     });
@@ -121,7 +121,7 @@ pub(super) fn enabled() -> bool {
 
 fn trigger_mode_override() -> Option<&'static str> {
     static MODE: std::sync::LazyLock<Option<&'static str>> = std::sync::LazyLock::new(|| {
-        match std::env::var("LARP_DS_TRIGGERS").as_deref() {
+        match std::env::var("PORT_DS_TRIGGERS").as_deref() {
             Ok("2") => Some("2"),
             Ok("3") => Some("3"),
             _ => None,
@@ -130,11 +130,11 @@ fn trigger_mode_override() -> Option<&'static str> {
     *MODE
 }
 
-/// Optional DualSense lightbar override via `LARP_DS_LIGHTBAR`
+/// Optional DualSense lightbar override via `PORT_DS_LIGHTBAR`
 /// (`#RRGGBB`, `RRGGBB`, `red`, `amber`, `magenta`, `white`).
 pub(super) fn configured_lightbar() -> Option<[u8; 3]> {
     static LIGHTBAR: std::sync::LazyLock<Option<[u8; 3]>> = std::sync::LazyLock::new(|| {
-        let raw = std::env::var("LARP_DS_LIGHTBAR").ok()?;
+        let raw = std::env::var("PORT_DS_LIGHTBAR").ok()?;
         parse_lightbar_color(&raw)
     });
     *LIGHTBAR
@@ -410,7 +410,7 @@ const APPLY_SLOT_RVA: usize = 0x65f1cf0;
 const IMAGE_MAX: usize = 0xb06c200;
 
 /// Points the title's pad apply at [`apply_hook`], which forwards the effects
-/// it builds and then runs the original. Only with `LARP_DS_TRIGGERS=1`,
+/// it builds and then runs the original. Only with `PORT_DS_TRIGGERS=1`,
 /// and only when the slot still holds the expected function.
 #[cfg(windows)]
 pub(super) fn install_hook() {
@@ -798,13 +798,13 @@ pub(super) enum Mode {
     Both,
 }
 
-/// `LARP_DUALSENSE`, named before the DualShock 4 was read and kept for
+/// `PORT_DUALSENSE`, named before the DualShock 4 was read and kept for
 /// both: 0 reads no PlayStation pad, 1 reads them beside XInput's pads, and
 /// anything else only while XInput lists none.
 #[cfg(windows)]
 pub(super) fn mode() -> Mode {
     static MODE: std::sync::LazyLock<Mode> =
-        std::sync::LazyLock::new(|| match std::env::var("LARP_DUALSENSE").as_deref() {
+        std::sync::LazyLock::new(|| match std::env::var("PORT_DUALSENSE").as_deref() {
             Ok("0") => Mode::Off,
             Ok("1") => Mode::Both,
             _ => Mode::Auto,
@@ -815,8 +815,8 @@ pub(super) fn mode() -> Mode {
 /// Whether a PlayStation pad (DualSense, DualSense Edge or DualShock 4) is
 /// connected, read from the HID device paths alone, without opening one:
 /// the runner draws PlayStation prompts at the start when it is (unless
-/// `LARP_PROMPTS=xbox`).
-/// None with `LARP_DUALSENSE=0`, which reads no PlayStation pad.
+/// `PORT_PROMPTS=xbox`).
+/// None with `PORT_DUALSENSE=0`, which reads no PlayStation pad.
 #[cfg(windows)]
 pub(super) fn present() -> bool {
     mode() != Mode::Off && hid_paths().iter().any(|path| in_path(&String::from_utf16_lossy(path)).is_some())
@@ -1892,7 +1892,7 @@ mod tests {
         use std::time::{Duration, Instant};
         // `test_mode` is read once, and nothing else has asked yet.
         // SAFETY: this test runs by itself; no other thread reads the environment.
-        unsafe { std::env::set_var("LARP_DS_TRIGGERS", "2") };
+        unsafe { std::env::set_var("PORT_DS_TRIGGERS", "2") };
         let found = Instant::now();
         while pads().is_empty() && found.elapsed() < Duration::from_secs(5) {
             std::thread::sleep(Duration::from_millis(100));

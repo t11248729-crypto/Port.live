@@ -930,7 +930,7 @@ mod gpu {
     }
 
     /// On an AMD host the skip is not taken wave-wide (AMD's shader compiler crashes on the
-    /// widened form, larp-amd #348): in a wave32 program and in a wave64 one on a host of
+    /// widened form, port_live #348): in a wave32 program and in a wave64 one on a host of
     /// 64-lane waves, each lane keeps its own descriptor (non-uniform), and the program is
     /// still translated.
     #[test]
@@ -1040,9 +1040,9 @@ mod gpu {
     }
 
     /// A device as [`device`] makes it, with the debug layer and GPU-based validation on when
-    /// `LARP_TEST_GBV` is set.
+    /// `PORT_TEST_GBV` is set.
     fn checked_device(warp: bool) -> Result<Host, String> {
-        if std::env::var_os("LARP_TEST_GBV").is_some() {
+        if std::env::var_os("PORT_TEST_GBV").is_some() {
             // SAFETY: a plain D3D12 call with a valid out pointer, before any device is made.
             unsafe {
                 let mut debug: Option<ID3D12Debug1> = None;

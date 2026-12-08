@@ -69,7 +69,7 @@ Windows 10/11 x64, Rust (`rust-toolchain.toml` picks the version), Visual Studio
 cargo build --release -p larp
 ```
 
-Copy `target\release\larp.exe` into the `bin\` folder of a release package. Every `LARP_*` switch is listed in [docs/environment-variables.md](docs/environment-variables.md).
+Copy `target\release\larp.exe` into the `bin\` folder of a release package. Every `PORT_*` switch is listed in [docs/environment-variables.md](docs/environment-variables.md).
 
 ---
 

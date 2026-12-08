@@ -14,7 +14,7 @@
 //! title, the upscaler with its mode and its render and output size, frame
 //! generation, and the host pipelines made and being made. Anti-Lag 2 has
 //! no row: the layer does not use it. Toggled with F9 (`larp_hle`'s
-//! gameinput), shown from the start with `LARP_PERF_OVERLAY=1`. The
+//! gameinput), shown from the start with `PORT_PERF_OVERLAY=1`. The
 //! settings menu, in the middle, shows beside it.
 //!
 //! Hidden, a present reads one atomic here. Shown, each of the title's
@@ -36,7 +36,7 @@ fn toggles() -> u32 {
     if t != UNREAD {
         return t;
     }
-    let on = std::env::var("LARP_PERF_OVERLAY").is_ok_and(|v| !matches!(v.trim(), "" | "0"));
+    let on = std::env::var("PORT_PERF_OVERLAY").is_ok_and(|v| !matches!(v.trim(), "" | "0"));
     let _ = TOGGLES.compare_exchange(UNREAD, u32::from(on), Ordering::AcqRel, Ordering::Acquire);
     TOGGLES.load(Ordering::Acquire)
 }
@@ -562,7 +562,7 @@ mod sampler {
             // report can name the version the player saw (issue #427).
             rows.push(line(
                 larp_core::i18n::text("perf.version"),
-                option_env!("LARP_VERSION").unwrap_or("source"),
+                option_env!("PORT_VERSION").unwrap_or("source"),
                 Tone::Dim,
             ));
             if let Some(session) = session() {

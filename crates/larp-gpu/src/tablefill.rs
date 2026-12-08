@@ -477,12 +477,12 @@ pub(crate) fn line(frames: f64) {
     tracing::debug!("  descriptor tables from the title's fills per frame: {}", text(&since(&SEEN, frames)));
 }
 
-/// Behind the report of the card's time (`LARP_CARD_TIMES`): the counts
+/// Behind the report of the card's time (`PORT_CARD_TIMES`): the counts
 /// since the last report, `frames` being the frames of that time.
 pub(crate) fn report(frames: f64) {
     static SEEN: Mutex<[u64; COUNTS]> = Mutex::new([0; COUNTS]);
     tracing::info!(
-        "descriptor tables from the title's fills (LARP_CARD_TIMES), per frame over {frames:.0} frames: {}",
+        "descriptor tables from the title's fills (PORT_CARD_TIMES), per frame over {frames:.0} frames: {}",
         text(&since(&SEEN, frames))
     );
 }

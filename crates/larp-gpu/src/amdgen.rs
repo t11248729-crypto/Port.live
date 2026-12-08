@@ -1,10 +1,10 @@
 //! The generation of an AMD card, by its PCI device id rather than by what its driver offers.
 //!
-//! The RX 6000 workarounds (`LARP_HEAP_FIRST_LANE`, `LARP_HEAP_NONUNIFORM`) used to follow a
+//! The RX 6000 workarounds (`PORT_HEAP_FIRST_LANE`, `PORT_HEAP_NONUNIFORM`) used to follow a
 //! driver property alone: an AMD card whose driver offers no byte offset views
 //! (`D3D12_OPTIONS22`) was taken for an RX 6000 card. An RX 9070 XT with the March 2026 driver
 //! (Adrenalin 26.3.1, 32.0.23033.1002) offers none either, so it got the RX 6000 workarounds
-//! (larp-amd #80). The card's device id says the generation whatever the driver: the id ranges
+//! (port_live #80). The card's device id says the generation whatever the driver: the id ranges
 //! below are AMD's discrete Navi chips. An id outside them (an integrated GPU, a card this table
 //! does not know) keeps the driver rule.
 
@@ -61,7 +61,7 @@ pub(crate) fn rdna2_workarounds(generation: Option<AmdGen>, byte_offset_views: b
     }
 }
 
-/// Whether the driver is older than those larp-amd is tested with: an RX 7000 or RX 9000 card
+/// Whether the driver is older than those port_live is tested with: an RX 7000 or RX 9000 card
 /// whose driver offers no byte offset views (every driver of 2026-11 offers them on these cards;
 /// the 26.3.1 of #80 does not).
 pub(crate) fn driver_too_old(generation: Option<AmdGen>, byte_offset_views: bool) -> bool {

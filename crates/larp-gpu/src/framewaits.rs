@@ -1,5 +1,5 @@
 //! Where the title's frame stands in the layer, with the card's time
-//! summed (`LARP_CARD_TIMES`; nothing otherwise): what the frame line
+//! summed (`PORT_CARD_TIMES`; nothing otherwise): what the frame line
 //! cannot say when no thread and not the card is at its limit.
 //!
 //! The title's frame is a chain of its own threads:
@@ -303,7 +303,7 @@ fn sleeps(frames: f64) {
         })
         .collect();
     tracing::info!(
-        "the title's own Sleep calls (LARP_CARD_TIMES), per frame over {frames:.0} frames, by the place in the title's image that called (the return address; the heaviest of {} places, {:.2} ms in all of them, threads added up): {}",
+        "the title's own Sleep calls (PORT_CARD_TIMES), per frame over {frames:.0} frames, by the place in the title's image that called (the return address; the heaviest of {} places, {:.2} ms in all of them, threads added up): {}",
         places.len(),
         ms(all),
         named.join("; "),
@@ -323,7 +323,7 @@ pub(crate) fn report(frames: f64) {
     let (draws, executes) = (by_ms(Then::Draw, 0), by_ms(Then::Execute, 1));
     if !draws.is_empty() {
         tracing::info!(
-            "the title's frame by the millisecond after its present (LARP_CARD_TIMES), per frame over {frames:.0} frames, \
+            "the title's frame by the millisecond after its present (PORT_CARD_TIMES), per frame over {frames:.0} frames, \
              from the first millisecond on (the {SLICES}th has all that came later): draws and dispatches recorded: {draws}; \
              ExecuteCommandLists begun: {executes}",
         );
@@ -356,7 +356,7 @@ pub(crate) fn report(frames: f64) {
         return;
     }
     tracing::info!(
-        "the title's frame in the layer (LARP_CARD_TIMES), per frame over {frames:.0} frames: its calls as ms inside (calls a \
+        "the title's frame in the layer (PORT_CARD_TIMES), per frame over {frames:.0} frames: its calls as ms inside (calls a \
          frame, the longest in ms): {}; of the waits for a frame event {:.1} a frame slept, {:.2} ms; from the title's signal \
          of a fence to the fence's value: {}",
         calls.join("; "),
