@@ -1061,11 +1061,11 @@ pub(crate) fn uses(list: &crate::host::HostList, resource: This, state: u32) {
     }
 }
 
-const COPY_DEST: u32 = 0x400;
-const COPY_SOURCE: u32 = 0x800;
+pub(crate) const COPY_DEST: u32 = 0x400;
+pub(crate) const COPY_SOURCE: u32 = 0x800;
 
 /// `len` bytes at `offset` of a title buffer, if they are inside it.
-fn buffer_range(buffer: This, offset: u64, len: u64) -> Option<*mut u8> {
+pub(crate) fn buffer_range(buffer: This, offset: u64, len: u64) -> Option<*mut u8> {
     let (data, size) = crate::resource::buffer_bytes(buffer)?;
     let end = offset.checked_add(len)?;
     if end > size {
@@ -1213,7 +1213,10 @@ extern "system" fn copy_resource(this: This, dst: This, src: This) {
         crate::resource::host_resource(dst),
         crate::resource::host_resource(src),
     ) {
-        if unlike(dst, src) {
+        if crate::resource::stands_in(dst) != crate::resource::stands_in(src) {
+            if !crate::format_copy::copy_resource_unlike(this, dst, src) {
+                let _ = unlike(dst, src);
+            }
             return;
         }
         // A source the title fills holds what its statements put there
@@ -1247,9 +1250,9 @@ extern "system" fn copy_resource_x(this: This, dst: This, src: This, _flags: u32
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub(crate) struct CopyLocation {
-    resource: This,
-    kind: u32,
-    footprint: crate::resource::PlacedFootprint,
+    pub(crate) resource: This,
+    pub(crate) kind: u32,
+    pub(crate) footprint: crate::resource::PlacedFootprint,
 }
 
 /// Texture to texture on the GPU; buffer to texture through an upload
@@ -1307,7 +1310,10 @@ extern "system" fn copy_texture_region(
         }
         return;
     };
-    if unlike(dst.resource, src.resource) {
+    if crate::resource::stands_in(dst.resource) != crate::resource::stands_in(src.resource) {
+        if !crate::format_copy::copy_region_unlike(this, dst, x, y, z, src, source_box) {
+            let _ = unlike(dst.resource, src.resource);
+        }
         return;
     }
     let mut from = src;
@@ -1402,7 +1408,7 @@ extern "system" fn copy_texture_region(
 /// offset suits a placed footprint (512 bytes); else a buffer of the list's
 /// own the bytes are first copied into on the card. `None` (said once) if
 /// there is no host copy.
-fn owned_footprint_source(
+pub(crate) fn owned_footprint_source(
     list: &crate::host::HostList,
     host: &crate::host::Host,
     data: u64,
@@ -1652,7 +1658,10 @@ extern "system" fn resolve(
         use windows::core::Interface;
         const RESOLVE_DEST: u32 = 0x1000;
         const RESOLVE_SOURCE: u32 = 0x2000;
-        if unlike(dst, src) {
+        if crate::resource::stands_in(dst) != crate::resource::stands_in(src) {
+            if !crate::format_copy::resolve_unlike(this, dst, dst_sub, src, src_sub) {
+                let _ = unlike(dst, src);
+            }
             return;
         }
         uses(list, dst, RESOLVE_DEST);

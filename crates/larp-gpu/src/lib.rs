@@ -76,6 +76,7 @@ pub mod frame;
 mod finals;
 pub mod cardzones;
 mod fillclose;
+mod format_copy;
 mod formatviews;
 mod halves;
 pub mod hdr;

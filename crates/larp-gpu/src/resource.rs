@@ -335,6 +335,14 @@ pub(crate) fn stands_in(this: This) -> bool {
             .is_some_and(|host| unsafe { host.GetDesc() }.Format.0 as u32 == target_format(own))
 }
 
+/// Title texture format (with PC depth-stencil normalisation applied).
+pub(crate) fn title_format(this: This) -> u32 {
+    if this.is_null() {
+        return 0;
+    }
+    pc_format(resource(this).desc.format)
+}
+
 /// Depth textures the title also asks unordered access for (the console
 /// allows both; the host copy loses the unordered access): how many were
 /// made, and how often such a texture was bound as the depth target,
@@ -671,6 +679,11 @@ pub(crate) struct PlacedFootprint {
 }
 
 impl PlacedFootprint {
+    /// `(format, width, height, depth, row_pitch)` for host copy conversion.
+    pub(crate) fn spec(&self) -> (u32, u32, u32, u32, u32) {
+        (self.format, self.width, self.height, self.depth, self.row_pitch)
+    }
+
     /// The bytes it spans in a buffer: every row pitched but the last.
     pub(crate) fn bytes(&self) -> Option<u64> {
         let (element, block) = element(self.format)?;

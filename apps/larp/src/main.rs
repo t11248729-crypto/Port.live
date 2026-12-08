@@ -117,10 +117,10 @@ enum Command {
         #[arg(long, value_enum, default_value_t = Console::SeriesX)]
         console: Console,
         /// The title's budget for streamed memory (texture levels and
-        /// geometry) in MB, in place of the one it sets for the console it
-        /// sees: for a card with less memory than that console. Lower
-        /// only; the title drops levels to fit.
-        #[arg(long, value_name = "MB")]
+        /// geometry) in MB (or a VRAM preset: 8gb, 10gb, 12gb, 16gb), in
+        /// place of the one it sets for the console it sees. Lower only;
+        /// the title drops levels to fit.
+        #[arg(long, value_name = "MB|PRESET", value_parser = parse_stream_budget)]
         stream_budget: Option<u64>,
         /// The budget of the card's memory the layer goes by, in MB, in
         /// place of the system's where it is lower: for a card other
@@ -351,6 +351,22 @@ pub(crate) fn default_paths(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
     Ok(game.into_iter().collect())
 }
 
+/// Parses `--stream-budget`: numeric MB (`2000`, `2400`, ...) or a card
+/// VRAM preset (`8gb`, `10gb`, `12gb`, `16gb` -> `0` for title default).
+fn parse_stream_budget(value: &str) -> std::result::Result<u64, String> {
+    let normalized = value.trim().to_ascii_lowercase().replace([' ', '-', '_'], "");
+    match normalized.as_str() {
+        "8gb" | "8g" => Ok(2400),
+        "10gb" | "10g" => Ok(3200),
+        "12gb" | "12g" => Ok(4096),
+        "16gb" | "16g" | "default" => Ok(0),
+        _ => value
+            .trim()
+            .parse::<u64>()
+            .map_err(|_| format!("invalid --stream-budget '{value}' (expected MB such as 2400 or preset 8gb/10gb/12gb/16gb)")),
+    }
+}
+
 /// Parses the diagnostic null-slot override. Trim shell-added whitespace, as other LARP switches do.
 fn view_limit_from_env(value: Option<&str>) -> Option<u32> {
     value.and_then(|value| value.trim().parse().ok())
@@ -358,7 +374,19 @@ fn view_limit_from_env(value: Option<&str>) -> Option<u32> {
 
 #[cfg(test)]
 mod view_limit_tests {
-    use super::view_limit_from_env;
+    use super::{parse_stream_budget, view_limit_from_env};
+
+    #[test]
+    fn stream_budget_accepts_mb_and_vram_presets() {
+        assert_eq!(parse_stream_budget("2400"), Ok(2400));
+        assert_eq!(parse_stream_budget(" 2000 "), Ok(2000));
+        assert_eq!(parse_stream_budget("8gb"), Ok(2400));
+        assert_eq!(parse_stream_budget("8 GB"), Ok(2400));
+        assert_eq!(parse_stream_budget("10gb"), Ok(3200));
+        assert_eq!(parse_stream_budget("12gb"), Ok(4096));
+        assert_eq!(parse_stream_budget("16gb"), Ok(0));
+        assert!(parse_stream_budget("abc").is_err());
+    }
 
     #[test]
     fn view_limit_accepts_shell_whitespace() {

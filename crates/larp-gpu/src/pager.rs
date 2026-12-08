@@ -245,11 +245,11 @@ fn auto_stream_budget(asked: u64, process_budget: u64, physical: u64) -> u64 {
 /// refused where the use equals the budget). Only lower: one at or above
 /// the title's leaves the title's.
 fn lower_budget() {
-    let asked = ASKED.load(Relaxed) & !0xFFFF;
-    let source = if asked != 0 { "--stream-budget" } else { "auto for this card's memory" };
+    let asked_arg = ASKED.load(Relaxed) & !0xFFFF;
+    let source = if asked_arg != 0 { "--stream-budget" } else { "auto for this card's memory" };
     let physical = crate::host::host().map_or(0, |h| h.adapter_memory());
     let process = crate::cardmem::figures().map_or(0, |f| f.budget);
-    let asked = auto_stream_budget(asked, process, physical);
+    let asked = auto_stream_budget(asked_arg, process, physical);
     if asked == 0 {
         return;
     }
@@ -299,6 +299,12 @@ fn lower_budget() {
         mb(0),
         mb(1)
     );
+    if asked_arg == 0 && crate::console::current() == crate::console::Console::SeriesX {
+        tracing::info!(
+            vram_gb = physical >> 30,
+            "streamed memory: card has under 10 GiB VRAM on the Series X profile; consider `--console series-s` (or `--stream-budget 8gb` / texture drop) for lower memory pressure"
+        );
+    }
 }
 
 /// The arena `[base, base + len)` was reserved (in place of
