@@ -63,13 +63,17 @@ pub fn wanted() -> bool {
 pub const OWN: u32 = 0;
 pub const DLSS: u32 = 1;
 pub const FSR: u32 = 2;
-/// Asked for: the default ([`ask_upscaler`]).
+/// Asked for: the default ([`ask_upscaler`], [`ask_scale`]).
 const DEFAULT: u32 = u32::MAX;
+const AUTO_SCALE: u32 = 0;
+const QUALITY_SCALE: f32 = 2.0 / 3.0;
+const PERFORMANCE_SCALE: f32 = 0.5;
+const SMALL_CARD_BYTES: u64 = 10 << 30;
 
 /// What is asked for: the upscaler, and the render size as a part of the
-/// output size (an `f32`'s bits).
+/// output size (an `f32`'s bits, or [`AUTO_SCALE`] for hardware default).
 static ASKED_UPSCALER: AtomicU32 = AtomicU32::new(DEFAULT);
-static ASKED_SCALE: AtomicU32 = AtomicU32::new(0x3F00_0000);
+static ASKED_SCALE: AtomicU32 = AtomicU32::new(AUTO_SCALE);
 
 /// What the title is answered with: the scale's bits, the upscaler above
 /// them ([`UPSCALER_SHIFT`]); nothing until the title first asks.
@@ -130,8 +134,33 @@ fn asked_upscaler() -> u32 {
     }
 }
 
+fn default_scale_for_memory(physical: u64) -> f32 {
+    if physical != 0 && physical < SMALL_CARD_BYTES {
+        PERFORMANCE_SCALE
+    } else {
+        QUALITY_SCALE
+    }
+}
+
+fn default_scale() -> f32 {
+    let physical = crate::host::host().map_or(0, |h| h.adapter_memory());
+    default_scale_for_memory(physical)
+}
+
+/// The preset name of the layer's automatic default render scale for this GPU.
+pub fn default_scale_name() -> &'static str {
+    if default_scale() < 0.58 { "performance" } else { "quality" }
+}
+
+fn asked_scale() -> u32 {
+    match ASKED_SCALE.load(Relaxed) {
+        AUTO_SCALE => default_scale().to_bits(),
+        s => s,
+    }
+}
+
 fn asked_for() -> u64 {
-    u64::from(ASKED_SCALE.load(Relaxed)) | u64::from(asked_upscaler()) << UPSCALER_SHIFT
+    u64::from(asked_scale()) | u64::from(asked_upscaler()) << UPSCALER_SHIFT
 }
 
 /// Asks for an upscaler: [`OWN`], [`DLSS`] or [`FSR`]; `None` (or any other
@@ -151,10 +180,14 @@ pub fn missing(upscaler: u32, why: &str) {
 }
 
 /// Asks for a render size of `scale` of the output size (to the title's
-/// grid: [`render_size`]); from any thread, taken at the title's frame
-/// reset.
-pub fn ask_scale(scale: f64) {
-    ASKED_SCALE.store((scale as f32).to_bits(), Relaxed);
+/// grid: [`render_size`]), or `None` for the hardware default (`quality`
+/// on 10 GiB+ GPUs, `performance` below 10 GiB); from any thread, taken at
+/// the title's frame reset.
+pub fn ask_scale(scale: Option<f64>) {
+    let bits = scale
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .map_or(AUTO_SCALE, |s| (s as f32).to_bits());
+    ASKED_SCALE.store(bits, Relaxed);
 }
 
 /// The title's frame reset is hooked ([`resetting`] is called from it) and
@@ -1114,12 +1147,13 @@ fn perf_quality(ratio: f32) -> i32 {
 }
 
 /// Makes a feature on `list` for a render size up to `render` and an output
-/// of `output`.
+/// of `output`, using `active_render` for the DLSS `PerfQualityValue` hint.
 fn make_feature(
     ngx: &Ngx,
     ctx: &Context,
     list: *mut c_void,
     render: [u32; 2],
+    active_render: [u32; 2],
     output: [u32; 2],
     auto_exposure: bool,
 ) -> Option<Feature> {
@@ -1132,7 +1166,7 @@ fn make_feature(
         return None;
     }
     let map = Map { params, layout: ngx.layout };
-    let quality = perf_quality(render[0] as f32 / output[0].max(1) as f32);
+    let quality = perf_quality(active_render[0] as f32 / output[0].max(1) as f32);
     let mut flags = 0;
     if ctx.flags & FFX_HDR != 0 {
         flags |= DLSS_IS_HDR;
@@ -1264,8 +1298,17 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
     let title_list = read::<usize>(desc, 0x10) as This;
     // `FfxApiResource`: the resource first, 0x30 bytes each.
     let resource = |offset: usize| read::<usize>(desc, offset) as This;
-    let (color, depth, vectors, exposure, out) =
-        (resource(0x18), resource(0x48), resource(0x78), resource(0xA8), resource(0x138));
+    let resource_state = |offset: usize| read::<u32>(desc, offset + 0x28);
+    let (color, depth, vectors, exposure, reactive, transparency, out) = (
+        resource(0x18),
+        resource(0x48),
+        resource(0x78),
+        resource(0xA8),
+        resource(0xD8),
+        resource(0x108),
+        resource(0x138),
+    );
+    let (reactive_state, transparency_state) = (resource_state(0xD8), resource_state(0x108));
     let mut jitter: [f32; 2] = [read(desc, 0x168), read(desc, 0x16C)];
     if ctx.fsr.is_none() && NGX.get().is_some_and(|ngx| ngx.negate_jitter) {
         jitter = [-jitter[0], -jitter[1]];
@@ -1277,12 +1320,6 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
     let pre_exposure: f32 = read(desc, 0x194);
     let reset = read::<u8>(desc, 0x198) != 0;
     let dispatch_flags: u32 = read(desc, 0x1AC);
-    if dispatch_flags != 0 && ctx.fsr.is_none() {
-        static SAID: AtomicBool = AtomicBool::new(false);
-        if !SAID.swap(true, Relaxed) {
-            tracing::warn!(flags = format_args!("{dispatch_flags:#x}"), "DLSS: a dispatch has FidelityFX flags DLSS has no input for (said once)");
-        }
-    }
     for (i, v) in render.iter().chain(&upscale).enumerate() {
         SIZES[i].store(*v, Relaxed);
     }
@@ -1305,6 +1342,8 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
                 pre_exposure,
                 reset,
                 exposure_given = !exposure.is_null(),
+                reactive_given = !reactive.is_null(),
+                transparency_given = !transparency.is_null(),
                 upscaler = if ctx.fsr.is_some() { "FSR" } else { "DLSS" },
                 "upscaler: the title's first upscaler dispatch"
             );
@@ -1376,7 +1415,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
                 made_here = true;
                 let made = {
                     let _held = lock();
-                    make_feature(ngx, ctx, raw, wanted_render, upscale, auto_exposure)
+                    make_feature(ngx, ctx, raw, wanted_render, render, upscale, auto_exposure)
                 };
                 *refused = made.is_none().then_some(asked);
                 let feature = made.map(Arc::new);
@@ -1394,6 +1433,27 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
             }
             return;
         };
+        let bias_mask = crate::dlss_mask::prepare(
+            list,
+            reactive,
+            reactive_state,
+            transparency,
+            transparency_state,
+            render,
+        );
+        if bias_mask.is_none()
+            && crate::dlss_mask::enabled()
+            && reactive.is_null()
+            && transparency.is_null()
+        {
+            static NO_MASK: AtomicBool = AtomicBool::new(false);
+            if !NO_MASK.swap(true, Relaxed) {
+                tracing::warn!(
+                    flags = format_args!("{dispatch_flags:#x}"),
+                    "DLSS: reactive and transparency masks are missing; BiasCurrentColorMask not set (said once)"
+                );
+            }
+        }
         let map = Map { params: feature.params as *mut Params, layout: ngx.layout };
         let result = {
             let _held = lock();
@@ -1402,6 +1462,12 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
             map.set_resource(c"Depth", depth);
             map.set_resource(c"MotionVectors", vectors);
             map.set_resource(c"ExposureTexture", exposure.unwrap_or(std::ptr::null_mut()));
+            map.set_resource(
+                c"DLSS.Input.Bias.Current.Color.Mask",
+                bias_mask.as_ref().map_or(std::ptr::null_mut(), ID3D12Resource::as_raw),
+            );
+            map.set_u32(c"DLSS.Input.Bias.Current.Color.SubrectBase.X", 0);
+            map.set_u32(c"DLSS.Input.Bias.Current.Color.SubrectBase.Y", 0);
             map.set_f32(c"Jitter.Offset.X", jitter[0]);
             map.set_f32(c"Jitter.Offset.Y", jitter[1]);
             map.set_f32(c"MV.Scale.X", if scale[0] == 0.0 { 1.0 } else { scale[0] });
@@ -1416,6 +1482,9 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
             // SAFETY: an open host list, a live feature and its map.
             unsafe { (ngx.evaluate)(raw, feature.handle as *const c_void, map.params, std::ptr::null()) }
         };
+        if let Some(mask) = bias_mask.as_ref() {
+            crate::dlss_mask::finish(list, mask);
+        }
         // NGX left the list in a state of its own.
         state.after_foreign(list);
         // The list's run needs the feature: released only after it.
@@ -1504,4 +1573,27 @@ pub(crate) fn report(frames: f64) {
         RELEASED.load(Relaxed),
         FORCED.load(Relaxed),
     );
+    crate::dlss_mask::report(frames);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PERFORMANCE_SCALE, QUALITY_SCALE, default_scale_for_memory, perf_quality};
+
+    #[test]
+    fn default_scale_adapts_to_vram() {
+        assert_eq!(default_scale_for_memory(0), QUALITY_SCALE);
+        assert_eq!(default_scale_for_memory(8 << 30), PERFORMANCE_SCALE);
+        assert_eq!(default_scale_for_memory(10 << 30), QUALITY_SCALE);
+        assert_eq!(default_scale_for_memory(16 << 30), QUALITY_SCALE);
+    }
+
+    #[test]
+    fn perf_quality_maps_render_ratios() {
+        assert_eq!(perf_quality(1.0), 5);
+        assert_eq!(perf_quality(2.0 / 3.0), 2);
+        assert_eq!(perf_quality(0.58), 1);
+        assert_eq!(perf_quality(0.5), 0);
+        assert_eq!(perf_quality(1.0 / 3.0), 3);
+    }
 }

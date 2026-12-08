@@ -81,6 +81,9 @@ impl Opt {
     fn text(&self, pick: Pick) -> String {
         match pick {
             Some(i) => self.def.choices[i].text.to_owned(),
+            None if self.def.target == Target::UpscalerScale => {
+                format!("default ({})", larp_gpu::dlss::default_scale_name())
+            }
             None if let Some(ours) = self.def.target.layer_default() => format!("default ({ours})"),
             None if self.def.key == "taa" && larp_gpu::dlss::external_active() && !keep_game_taa() => {
                 "default (0)".to_owned()
@@ -101,6 +104,9 @@ impl Opt {
                 let ours_label = match self.def.target {
                     Target::Upscaler | Target::FrameGenerator => {
                         larp_core::i18n::text("menu.default.dlss_or_fsr").to_owned()
+                    }
+                    Target::UpscalerScale => {
+                        display_choice(self.def.target, larp_gpu::dlss::default_scale_name())
                     }
                     _ => display_choice(self.def.target, ours),
                 };
@@ -205,16 +211,29 @@ fn parse(s: &Setting, value: &str) -> Option<Pick> {
         .map(Some)
 }
 
+/// Parses `LARP_UPSCALER_SCALE` from either a named preset (`native`, `dlaa`,
+/// `quality`, `balanced`, `performance`, `ultra performance`) or a numeric
+/// ratio in `0.33..=1.0`.
+fn parse_upscaler_scale_env(s: &Setting, text: &str) -> Option<f64> {
+    let trimmed = text.trim();
+    if let Some(c) = s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(trimmed)) {
+        return Some(c.value);
+    }
+    if trimmed.eq_ignore_ascii_case("dlaa") {
+        return Some(1.0);
+    }
+    if trimmed.eq_ignore_ascii_case("ultra-performance") || trimmed.eq_ignore_ascii_case("ultra_performance") {
+        return Some(1.0 / 3.0);
+    }
+    trimmed.parse::<f64>().ok().filter(|v| (0.33..=1.0).contains(v))
+}
+
 /// The environment's value for `s`, if a variable fixes it.
 fn env(s: &Setting) -> Option<(String, f64)> {
     let var = s.env?;
     let text = std::env::var(var).ok()?;
     let value = match s.target {
-        Target::UpscalerScale => text
-            .trim()
-            .parse::<f64>()
-            .ok()
-            .filter(|v| (0.33..=1.0).contains(v)),
+        Target::UpscalerScale => parse_upscaler_scale_env(s, &text),
         Target::Field { .. } => text
             .trim()
             .parse::<u32>()
@@ -307,8 +326,8 @@ fn ours(target: Target, value: Option<f64>) {
             larp_gpu::dlssfg::ask(value.unwrap_or(0.0) as u32);
         }
         Target::Upscaler => larp_gpu::dlss::ask_upscaler(value.map(|v| v as u32)),
-        Target::UpscalerScale => larp_gpu::dlss::ask_scale(value.unwrap_or(0.5)),
-        Target::Sharpening => larp_gpu::sharpen::ask(value.unwrap_or(0.0)),
+        Target::UpscalerScale => larp_gpu::dlss::ask_scale(value),
+        Target::Sharpening => larp_gpu::sharpen::ask(value),
         Target::Exposure => larp_gpu::planes::ask_exposure(value.unwrap_or(0.0)),
         Target::Borderless => larp_gpu::ask_borderless(value.map(|v| v >= 0.5)),
         Target::FrameGenerator => larp_gpu::dlssfg::ask_generator(value.map(|v| v as u32)),
@@ -930,5 +949,21 @@ mod tests {
         assert_eq!(parse(s, "0"), Some(Some(0)));
         assert_eq!(parse(s, "1"), Some(Some(1)));
         assert_eq!(parse(s, "boost"), None);
+    }
+
+    #[test]
+    fn upscaler_scale_env_accepts_presets_and_floats() {
+        let s = SETTINGS.iter().find(|s| s.key == "upscaler_mode").expect("the upscaler mode option");
+        assert_eq!(parse_upscaler_scale_env(s, "quality"), Some(2.0 / 3.0));
+        assert_eq!(parse_upscaler_scale_env(s, "Quality"), Some(2.0 / 3.0));
+        assert_eq!(parse_upscaler_scale_env(s, "balanced"), Some(0.58));
+        assert_eq!(parse_upscaler_scale_env(s, "performance"), Some(0.5));
+        assert_eq!(parse_upscaler_scale_env(s, "native"), Some(1.0));
+        assert_eq!(parse_upscaler_scale_env(s, "DLAA"), Some(1.0));
+        assert_eq!(parse_upscaler_scale_env(s, "ultra performance"), Some(1.0 / 3.0));
+        assert_eq!(parse_upscaler_scale_env(s, "ultra-performance"), Some(1.0 / 3.0));
+        assert_eq!(parse_upscaler_scale_env(s, "0.667"), Some(0.667));
+        assert_eq!(parse_upscaler_scale_env(s, "0.2"), None);
+        assert_eq!(parse_upscaler_scale_env(s, "1.5"), None);
     }
 }

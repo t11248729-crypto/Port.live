@@ -8,8 +8,7 @@
 //! The title sharpens neither: its FidelityFX dispatch asks for none (the
 //! FSR object's sharpness, 0 from its constructor), and its own sharpening
 //! pass runs only below upscaler mode 2, so never with TAA2 (6) or
-//! FidelityFX (7). Off
-//! by default, as on the console.
+//! FidelityFX (7). Mild sharpening (`0.3`) is on by default when DLSS or FSR runs.
 //!
 //! # The pass ([`record`])
 //!
@@ -58,12 +57,20 @@ use windows::core::Interface;
 use crate::barriers::{ACCESS_COPY_DEST, ACCESS_COPY_SOURCE, LAYOUT_COMMON, LAYOUT_UNORDERED_ACCESS};
 use crate::host::HostList;
 
-/// The strength asked for, 0 (off) to 1, as an `f32`'s bits.
-static ASKED: AtomicU32 = AtomicU32::new(0);
+/// The mild default sharpening strength used when left at `default`.
+pub const DEFAULT_STRENGTH: f32 = 0.3;
 
-/// Asks for a strength, 0 (off) to 1; taken at the next dispatch.
-pub fn ask(strength: f64) {
-    let s = if strength.is_finite() { strength.clamp(0.0, 1.0) as f32 } else { 0.0 };
+/// The strength asked for, 0 (off) to 1, as an `f32`'s bits.
+static ASKED: AtomicU32 = AtomicU32::new(DEFAULT_STRENGTH.to_bits());
+
+/// Asks for a strength, 0 (off) to 1, or `None` for [`DEFAULT_STRENGTH`];
+/// taken at the next dispatch.
+pub fn ask(strength: Option<f64>) {
+    let s = match strength {
+        Some(v) if v.is_finite() => v.clamp(0.0, 1.0) as f32,
+        Some(_) => 0.0,
+        None => DEFAULT_STRENGTH,
+    };
     ASKED.store(s.to_bits(), Relaxed);
 }
 

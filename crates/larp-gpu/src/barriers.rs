@@ -400,6 +400,41 @@ pub(crate) fn depth_written(texture: &crate::resource::HostTexture) -> [Texture;
     ]
 }
 
+/// The three barriers for an internal compute-written texture resting in
+/// `LAYOUT_COMMON`: `[0]` `COMMON -> UNORDERED_ACCESS` before the compute
+/// write, `[1]` `UNORDERED_ACCESS -> SHADER_RESOURCE` before shader read, and
+/// `[2]` `SHADER_RESOURCE -> COMMON` after the read.
+pub(crate) fn compute_to_srv(texture: &ID3D12Resource) -> [Texture; 3] {
+    use windows::core::Interface;
+    let resource = texture.as_raw();
+    [
+        Texture {
+            sync: [SYNC_ALL, SYNC_COMPUTE_SHADING],
+            access: [ACCESS_COMMON, ACCESS_UNORDERED_ACCESS],
+            layout: [LAYOUT_COMMON, LAYOUT_UNORDERED_ACCESS],
+            resource,
+            sub: WHOLE,
+            flags: 0,
+        },
+        Texture {
+            sync: [SYNC_COMPUTE_SHADING, SYNC_ALL_SHADING],
+            access: [ACCESS_UNORDERED_ACCESS, ACCESS_SHADER_RESOURCE],
+            layout: [LAYOUT_UNORDERED_ACCESS, LAYOUT_SHADER_RESOURCE],
+            resource,
+            sub: WHOLE,
+            flags: 0,
+        },
+        Texture {
+            sync: [SYNC_ALL_SHADING, SYNC_ALL],
+            access: [ACCESS_SHADER_RESOURCE, ACCESS_COMMON],
+            layout: [LAYOUT_SHADER_RESOURCE, LAYOUT_COMMON],
+            resource,
+            sub: WHOLE,
+            flags: 0,
+        },
+    ]
+}
+
 /// A global barrier: sync before and after, access before and after
 /// (`D3D12_GLOBAL_BARRIER`'s layout).
 #[repr(C)]
