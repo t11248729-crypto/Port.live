@@ -456,7 +456,7 @@ impl Texel {
     }
 }
 
-/// An f32 in [0, 1] as an IEEE half (normal values and zero only).
+/// An f32 as an IEEE half (finite values and zero).
 fn half(v: f32) -> u16 {
     if v <= 0.0 {
         return 0;
@@ -465,6 +465,9 @@ fn half(v: f32) -> u16 {
     let exp = ((bits >> 23) & 0xFF) as i32 - 127 + 15;
     if exp <= 0 {
         return 0;
+    }
+    if exp >= 31 {
+        return 0x7BFF;
     }
     ((exp as u16) << 10) | ((bits >> 13) & 0x3FF) as u16
 }
@@ -486,6 +489,13 @@ pub(crate) unsafe fn encode(picture: &Picture, texel: Texel, to: *mut u8, pitch:
             ((c + 0.055) / 1.055).powf(2.4)
         }
     };
+    let hdr = crate::hdr::hdr_active();
+    let paper_white = crate::hdr::paper_white();
+    let pq = |nits: f32| -> f32 {
+        let y = (nits / 10_000.0).clamp(0.0, 1.0);
+        let p = y.powf(0.1593017578125);
+        ((0.8359375 + 18.8515625 * p) / (1.0 + 18.6875 * p)).powf(78.84375)
+    };
     for y in 0..picture.height as usize {
         let row = &picture.pixels[y * picture.width as usize..(y + 1) * picture.width as usize];
         // SAFETY: inside the caller's rows.
@@ -503,12 +513,29 @@ pub(crate) unsafe fn encode(picture: &Picture, texel: Texel, to: *mut u8, pitch:
                         .cast::<[u8; 4]>()
                         .write_unaligned([b, g, r, 255]),
                     Texel::Rgb10a2 => {
-                        let ten = |v: u8| u32::from(v) * 1023 / 255;
-                        let v = ten(r) | ten(g) << 10 | ten(b) << 20 | 3 << 30;
+                        let v = if hdr {
+                            let (lr, lg, lb) = (linear(r), linear(g), linear(b));
+                            let lin2020 = [
+                                0.6274039 * lr + 0.3292830 * lg + 0.0433131 * lb,
+                                0.0690973 * lr + 0.9195404 * lg + 0.0113623 * lb,
+                                0.0163914 * lr + 0.0880133 * lg + 0.8955953 * lb,
+                            ];
+                            let ten = |c: f32| (pq(c * paper_white).clamp(0.0, 1.0) * 1023.0).round() as u32;
+                            ten(lin2020[0]) | ten(lin2020[1]) << 10 | ten(lin2020[2]) << 20 | 3 << 30
+                        } else {
+                            let ten = |v: u8| u32::from(v) * 1023 / 255;
+                            ten(r) | ten(g) << 10 | ten(b) << 20 | 3 << 30
+                        };
                         out.add(4 * x).cast::<u32>().write_unaligned(v);
                     }
                     Texel::Rgba16f => {
-                        let v = [half(linear(r)), half(linear(g)), half(linear(b)), half(1.0)];
+                        let scale = if hdr { paper_white / 80.0 } else { 1.0 };
+                        let v = [
+                            half(linear(r) * scale),
+                            half(linear(g) * scale),
+                            half(linear(b) * scale),
+                            half(1.0),
+                        ];
                         out.add(8 * x).cast::<[u16; 4]>().write_unaligned(v);
                     }
                 }
@@ -550,7 +577,7 @@ mod copy {
     /// it. A changed panel is drawn into a new buffer; the one before lives
     /// on with the lists that copy from it.
     struct Drawn {
-        output: (u32, u32, i32),
+        output: (u32, u32, i32, bool),
         buffer: Option<(ID3D12Resource, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)>,
         number: u64,
         /// How far the picture stands in from the output's edges (the
@@ -621,7 +648,7 @@ mod copy {
         place: Place,
     ) -> Option<ID3D12Resource> {
         let mut drawn = DRAWN[place as usize].lock().unwrap_or_else(|e| e.into_inner());
-        let output = (width, height, format.0);
+        let output = (width, height, format.0, crate::hdr::hdr_active());
         if drawn.as_ref().is_some_and(|d| d.output != output) {
             *drawn = None;
         }

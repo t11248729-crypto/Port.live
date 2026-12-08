@@ -13499,6 +13499,7 @@ impl Host {
             match resized {
                 Ok(()) => {
                     (p.width, p.height, p.format) = (width, height, format);
+                    let _ = crate::hdr::take_display_changed();
                     crate::hdr::apply_swap_chain(&p.swap_chain, format);
                     tracing::info!(
                         width,
@@ -13514,6 +13515,8 @@ impl Host {
                     return None;
                 }
             }
+        } else if crate::hdr::take_display_changed() {
+            crate::hdr::apply_swap_chain(&p.swap_chain, p.format);
         }
         // Frame generation shows the frame itself, behind the frames it
         // generates before it, unless the frame is read back at once.
@@ -13833,6 +13836,10 @@ fn title_window() -> Option<HWND> {
 static SHOWN_IN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// Client-area dimensions (`[width, height]`) of the window the swap chain presents into.
+pub(crate) fn shown_hwnd() -> isize {
+    SHOWN_IN.load(Ordering::Acquire) as isize
+}
+
 pub(crate) fn shown_client_size() -> Option<[u32; 2]> {
     let hwnd = HWND(SHOWN_IN.load(Ordering::Acquire) as *mut _);
     if hwnd.0.is_null() {
@@ -14709,10 +14716,17 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
     }
     // The menu's borderless option ([`ask_borderless`]): taken up on the window's own
     // thread, at any message of the window shown in (the option posts one).
-    if hwnd as usize != 0 && hwnd as usize == SHOWN_IN.load(Ordering::Acquire) && !SWITCHING.load(Ordering::Relaxed) {
-        let asked = BORDERLESS_ASKED.load(Ordering::Relaxed);
-        if asked != 0 && (asked == 2) != BORDERLESS_NOW.load(Ordering::Relaxed) {
-            switch_borderless(HWND(hwnd));
+    if hwnd as usize != 0 && hwnd as usize == SHOWN_IN.load(Ordering::Acquire) {
+        const WM_MOVE: u32 = 0x0003;
+        const WM_DISPLAYCHANGE: u32 = 0x007E;
+        if message == WM_MOVE || message == WM_DISPLAYCHANGE {
+            crate::hdr::mark_display_changed();
+        }
+        if !SWITCHING.load(Ordering::Relaxed) {
+            let asked = BORDERLESS_ASKED.load(Ordering::Relaxed);
+            if asked != 0 && (asked == 2) != BORDERLESS_NOW.load(Ordering::Relaxed) {
+                switch_borderless(HWND(hwnd));
+            }
         }
     }
     if message == WM_ACTIVATE && hwnd as usize == SHOWN_IN.load(Ordering::Acquire) {
