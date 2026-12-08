@@ -133,7 +133,10 @@ impl Pending {
             return;
         }
         if let Some(why) = left_out(&self.shaders) {
-            tracing::info!(pipeline = %self.key, reason = why, "pipeline: left out");
+            let driver = crate::host::host()
+                .and_then(|h| h.driver_version())
+                .unwrap_or_else(|| "unknown".to_owned());
+            tracing::info!(pipeline = %self.key, driver = %driver, reason = why, "pipeline: left out");
             let _ = self.made.set(None);
             let (lock, done) = &DONE;
             let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -244,12 +247,13 @@ impl Pending {
     }
 
     /// Whether what a draw or dispatch with it would have written can be
-    /// lost for good when it is dropped ([`wait_lasting`]): a dispatch's
-    /// results are read by later passes and frames, and the title's
-    /// decoration bake draws its characters' skin once, while it loads.
+    /// lost for good or corrupt later passes when dropped ([`wait_lasting`]):
+    /// compute dispatches, skin-bake pixel shaders, and depth/shadow-only
+    /// passes (`GraphicsState::is_depth_only`).
     fn lasting(&self) -> bool {
         self.computes()
             || self.shaders.iter().any(|s| crate::draw::BAKE_PIXEL_SHADERS.contains(&s.hash.as_str()))
+            || self.graphics.as_deref().is_some_and(GraphicsState::is_depth_only)
     }
 
     /// Its shaders with the title's names for them, from their containers
@@ -2129,11 +2133,15 @@ fn say_left_out() {
                 "{AMD_GLASS_PREPASS} (AMD amdxc64 breakable-glass prepass crash workaround, LARP_AMD_GLASS_PREPASS=1 keeps it)"
             ));
         }
+        let driver = crate::host::host()
+            .and_then(|h| h.driver_version())
+            .unwrap_or_else(|| "unknown".to_owned());
         if out.is_empty() {
-            tracing::info!("pipelines left out: none");
+            tracing::info!(driver = %driver, "pipelines left out: none");
         } else {
             tracing::info!(
                 count = out.len(),
+                driver = %driver,
                 "pipelines left out (their draws and dispatches are skipped): {}",
                 out.join("; ")
             );

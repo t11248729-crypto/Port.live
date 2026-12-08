@@ -273,6 +273,16 @@ impl GraphicsState {
         format!("{:?} {}", self.targets, self.depth_format.0)
     }
 
+    /// Whether this pipeline writes depth or stencil with zero color render
+    /// targets (depth prepasses and shadow-map passes whose loss corrupts later
+    /// passes in the same frame).
+    pub(crate) fn is_depth_only(&self) -> bool {
+        self.targets.NumRenderTargets == 0
+            && self.depth_format != DXGI_FORMAT_UNKNOWN
+            && ((self.depth.DepthEnable.as_bool() && self.depth.DepthWriteMask == D3D12_DEPTH_WRITE_MASK_ALL)
+                || self.depth.StencilEnable.as_bool())
+    }
+
     fn depth1(&self) -> D3D12_DEPTH_STENCIL_DESC1 {
         let d = &self.depth;
         D3D12_DEPTH_STENCIL_DESC1 {

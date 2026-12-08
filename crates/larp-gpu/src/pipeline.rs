@@ -158,6 +158,33 @@ pub(crate) struct Translated {
     pub(crate) replaced: bool,
 }
 
+/// Logs immediate samplers that request a GPU custom border-color table entry
+/// (`SQ_IMG_SAMP_WORD3` bits 30-31 == 3) with border addressing (address mode
+/// 6 in U/V/W): `StaticSampler::from_words` falls back to transparent black for
+/// type 3, so reporting it once tells us when a shader actually depends on it.
+fn warn_custom_border_samplers(stage: &'static str, hash: &str, samplers: &[[u32; 4]]) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    for (slot, w) in samplers.iter().enumerate() {
+        let border_type = (w[3] >> 30) & 3;
+        let uses_border = [0, 3, 6].into_iter().any(|at| ((w[0] >> at) & 7) == 6);
+        if border_type == 3 && uses_border {
+            let entry = w[3] & 0xfff;
+            if !WARNED.swap(true, Ordering::Relaxed) {
+                tracing::warn!(
+                    stage,
+                    hash,
+                    slot,
+                    table_entry = entry,
+                    "immediate sampler uses custom border color (type 3); mapped to transparent black"
+                );
+            } else {
+                tracing::debug!(stage, hash, slot, table_entry = entry, "immediate sampler uses custom border color (type 3)");
+            }
+        }
+    }
+}
+
 impl Shader {
     /// The translation, made on first use; a shader that does not
     /// translate is logged once.
@@ -229,13 +256,16 @@ impl Shader {
                     KEPT[3].fetch_add(t.host.dxil.len() as u64, std::sync::atomic::Ordering::Relaxed);
                 }
                 match &done {
-                    Ok(t) => tracing::trace!(
-                        stage = self.stage,
-                        hash = %self.hash,
-                        user_data = t.host.user_data.len(),
-                        samplers = t.host.samplers.len(),
-                        "shader: translated"
-                    ),
+                    Ok(t) => {
+                        tracing::trace!(
+                            stage = self.stage,
+                            hash = %self.hash,
+                            user_data = t.host.user_data.len(),
+                            samplers = t.host.samplers.len(),
+                            "shader: translated"
+                        );
+                        warn_custom_border_samplers(self.stage, &self.hash, &t.host.samplers);
+                    }
                     Err(e) => tracing::warn!(
                         stage = self.stage,
                         hash = %self.hash,

@@ -13188,7 +13188,7 @@ impl Meter {
         crate::skinstat::line(frames);
         #[cfg(feature = "diagnostics")]
         crate::nullviews::line(frames);
-        crate::overlay::perf::second(card_clock_line(frames, ms), copy_mb);
+        crate::overlay::perf::second(card_clock_line(frames, ms), copy_mb, dropped);
         crate::hostmem::second();
         crate::heapfeed::line(frames);
         copy_line(frames);
@@ -14007,6 +14007,15 @@ impl Host {
             .as_ref()
             .and_then(|a| unsafe { a.GetDesc1() }.ok())
             .map(|d| (d.VendorId, d.DeviceId))
+    }
+
+    /// The user-mode driver version string reported by DXGI (e.g.
+    /// `32.0.32029.2010`), if the adapter provides one.
+    pub(crate) fn driver_version(&self) -> Option<String> {
+        self.adapter
+            .as_ref()
+            .and_then(|a| unsafe { a.CheckInterfaceSupport(&IDXGIDevice::IID) }.ok())
+            .map(crate::amdgen::driver_version)
     }
 
     /// The host adapter's name as the driver gives it (for the performance

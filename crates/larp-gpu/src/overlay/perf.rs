@@ -62,15 +62,18 @@ pub(crate) fn presented() {
 }
 
 /// The frame line's figures of its last second, as f32 bits (NaN before
-/// the first): the card's busy share in percent, and the megabytes of title
-/// memory a frame copied.
+/// the first): the card's busy share in percent, the megabytes of title
+/// memory a frame copied, and draws/dispatches dropped per frame for want
+/// of a host pipeline.
 static BUSY: AtomicU32 = AtomicU32::new(u32::MAX);
 static COPIED: AtomicU32 = AtomicU32::new(u32::MAX);
+static DROPPED: AtomicU32 = AtomicU32::new(u32::MAX);
 
 /// The frame line's figures of the second just counted (`host`'s meter).
-pub(crate) fn second(busy_percent: f64, copied_mb: f64) {
+pub(crate) fn second(busy_percent: f64, copied_mb: f64, dropped_per_frame: f64) {
     BUSY.store((busy_percent as f32).to_bits(), Ordering::Relaxed);
     COPIED.store((copied_mb as f32).to_bits(), Ordering::Relaxed);
+    DROPPED.store((dropped_per_frame as f32).to_bits(), Ordering::Relaxed);
 }
 
 pub(crate) use sampler::frame;
@@ -82,7 +85,7 @@ mod sampler {
 
     use super::super::{Band, Panel, Row, Span, Tone};
     use crate::hostmem::{Place, Pool};
-    use super::{BUSY, COPIED, Ordering, PRESENTS, TOGGLES, toggles};
+    use super::{BUSY, COPIED, DROPPED, Ordering, PRESENTS, TOGGLES, toggles};
 
     /// The panel's width in characters, enough for "resolution" and a
     /// render and output size of 4K. The graph has a bar for each three
@@ -541,7 +544,7 @@ mod sampler {
             // its own memory in use; and the time since the start.
             let mut rows = Vec::new();
             let groups = crate::host::host().and_then(|h| h.video_memory_groups());
-            let [busy, copied] = [&BUSY, &COPIED].map(|v| f32::from_bits(v.load(Ordering::Relaxed)));
+            let [busy, copied, dropped] = [&BUSY, &COPIED, &DROPPED].map(|v| f32::from_bits(v.load(Ordering::Relaxed)));
             let frame_time = if n > 0 { format!("{:.1} ms", sum / n as f32) } else { "-".to_owned() };
             rows.push(device(cpu_name(), format!("{:.1} GB  {frame_time}", gb(crate::host::private_resident()))));
             if let Some((load, used, installed)) = ram() {
@@ -703,6 +706,14 @@ mod sampler {
                     larp_core::i18n::format("perf.compiling_detail", &[&making, &queued]),
                     Tone::Fixed,
                 ));
+            }
+            if !dropped.is_nan() && dropped >= 0.05 {
+                let rate = if dropped >= 10.0 {
+                    format!("{dropped:.0}/frame")
+                } else {
+                    format!("{dropped:.1}/frame")
+                };
+                rows.push(line("DROPPED", rate, Tone::Fixed));
             }
             Panel { columns: COLUMNS, rows }
         }
