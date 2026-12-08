@@ -96,8 +96,8 @@
 //! instance array).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Once, OnceLock};
 
 use windows::Win32::Graphics::Direct3D::Fxc::D3DCompile;
 use windows::Win32::Graphics::Direct3D::ID3DBlob;
@@ -109,15 +109,36 @@ use crate::askwhy::{Ask, Who};
 use crate::host::{HostList, host, transition};
 use crate::sparse::{Class, Span, Sparse};
 
+/// Default positions pool size by dedicated adapter VRAM: keep 512 MiB under
+/// 10 GiB (safe on 8 GB cards), 768 MiB on 10-15 GiB cards, and 1024 MiB at
+/// 16 GiB+.
+fn default_pool_mb(vram_bytes: u64) -> u64 {
+    if vram_bytes >= (16 << 30) {
+        1024
+    } else if vram_bytes >= (10 << 30) {
+        768
+    } else {
+        POOL_MB
+    }
+}
+
 /// The pool's size, `LARP_RT_POSITIONS_MB` (MiB, 1 to 4095: a pool offset is a dword),
-/// default [`POOL_MB`]. The triangles alive are not known before a run counts them; the report
-/// says the pool's most used.
+/// defaulting from [`default_pool_mb`]. The triangles alive are not known before a run
+/// counts them; the report says the pool's most used.
 fn pool_bytes() -> u64 {
     let mb = std::env::var("LARP_RT_POSITIONS_MB")
         .ok()
         .and_then(|v| v.trim().parse::<u64>().ok())
         .filter(|&mb| (1..4096).contains(&mb))
-        .unwrap_or(POOL_MB);
+        .unwrap_or_else(|| {
+            let vram = host().map_or(0, |h| h.adapter_memory());
+            let fallback = if vram == 0 {
+                crate::cardmem::figures().map_or(0, |f| f.system)
+            } else {
+                vram
+            };
+            default_pool_mb(fallback)
+        });
     mb << 20
 }
 
@@ -459,10 +480,11 @@ fn ranges() -> std::sync::MutexGuard<'static, Option<Pool>> {
 /// memory can be had it is refused as with no room.
 fn allocate(len: u64, triangles: u64, array: bool) -> Option<Arc<Range>> {
     let len = len.max(16).next_multiple_of(16);
-    let (taken, sparse) = {
+    let (taken, sparse, pool_mb) = {
         let mut p = ranges();
         let p = p.as_mut()?;
-        (p.take(len, triangles, array), p.sparse.clone())
+        let mb = p.size >> 20;
+        (p.take(len, triangles, array), p.sparse.clone(), mb)
     };
     // (a range refused here drops, outside the pool's lock, and gives its bytes back)
     let r = taken.and_then(|mut r| {
@@ -472,7 +494,16 @@ fn allocate(len: u64, triangles: u64, array: bool) -> Option<Arc<Range>> {
         Some(Arc::new(r))
     });
     if r.is_none() {
-        POS[if array { X_ARRAYS_REFUSED } else { X_REFUSED }].fetch_add(1, Ordering::Relaxed);
+        let refused = POS[if array { X_ARRAYS_REFUSED } else { X_REFUSED }].fetch_add(1, Ordering::Relaxed) + 1;
+        static WARNED: Once = Once::new();
+        WARNED.call_once(|| {
+            tracing::warn!(
+                pool_mb,
+                requested_bytes = len,
+                refused,
+                "host ray tracing: positions pool is full (raise LARP_RT_POSITIONS_MB to expand beyond {pool_mb} MiB)"
+            );
+        });
     }
     r
 }
@@ -776,7 +807,6 @@ impl Refusal {
         Refusal::Header,
     ];
 
-    #[cfg(feature = "diagnostics")]
     fn name(self) -> &'static str {
         match self {
             Refusal::VertexFormat => "vertex format",
@@ -796,7 +826,13 @@ impl Refusal {
 
     /// A build refused.
     fn count(self) {
-        C[C_REFUSED + self.index()].fetch_add(1, Ordering::Relaxed);
+        let idx = self.index();
+        C[C_REFUSED + idx].fetch_add(1, Ordering::Relaxed);
+        static WARNED: AtomicU8 = AtomicU8::new(0);
+        let bit = 1u8 << idx;
+        if WARNED.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
+            tracing::warn!(reason = self.name(), "host ray tracing: geometry build refused");
+        }
     }
 
     /// A prebuild answered 0.
@@ -1199,6 +1235,53 @@ pub(crate) fn released(at: usize, len: usize) {
 /// Beside it, from the same look-up, the address of that top level's instance array
 /// ([`SLOT_INSTANCES`]): for the empty top level, or one with no instances, the pool's start
 /// (a top level with no instances has no hit, so it is not read).
+#[derive(Clone)]
+struct LastTop {
+    resource: ID3D12Resource,
+    gpu: u64,
+    span: Option<Arc<Span>>,
+    holds: Option<Arc<Holds>>,
+    range: Option<Arc<Range>>,
+    ranges: Option<Arc<Vec<Arc<Range>>>>,
+}
+
+// SAFETY: D3D12 objects are free-threaded; held `Arc` fields are `Send + Sync`.
+unsafe impl Send for LastTop {}
+
+impl LastTop {
+    fn from_structure(s: &Structure) -> Self {
+        LastTop {
+            resource: s.resource.clone(),
+            gpu: s.gpu,
+            span: s.span.clone(),
+            holds: s.holds.clone(),
+            range: s.range.clone(),
+            ranges: s.ranges.clone(),
+        }
+    }
+
+    fn keep_on(&self, list: &HostList, pool: u64) -> (u64, u64) {
+        list.keep(&self.resource);
+        keep_span(list, &self.span);
+        if let Some(holds) = &self.holds {
+            keep_holds(list, holds);
+        }
+        if let Some(r) = &self.ranges {
+            list.hold(Box::new(r.clone()));
+        }
+        let array = match &self.range {
+            Some(r) => {
+                list.hold(Box::new(r.clone()));
+                pool + r.at
+            }
+            None => pool,
+        };
+        (self.gpu, array)
+    }
+}
+
+static LAST_TOP: Mutex<Option<LastTop>> = Mutex::new(None);
+
 pub(crate) fn structure(list: &HostList, title: Option<u64>, hash: &str, view: u32) -> Option<(u64, u64)> {
     #[cfg(feature = "diagnostics")]
     if let (Some(t), Some(k)) = (title, u64::from_str_radix(hash, 16).ok().and_then(larp_shader::emit::sites::program)) {
@@ -1219,26 +1302,35 @@ pub(crate) fn structure(list: &HostList, title: Option<u64>, hash: &str, view: u
         return None;
     };
     let pool = ready.copies.gpu;
-    if let Some(title) = title
-        && let Some(s) = map().as_ref().and_then(|m| m.get(&title)).filter(|s| s.top)
-    {
-        list.keep(&s.resource);
-        keep_span(list, &s.span);
-        if let Some(holds) = &s.holds {
-            keep_holds(list, holds);
-        }
-        if let Some(r) = &s.ranges {
-            list.hold(Box::new(r.clone()));
-        }
-        let array = match &s.range {
-            Some(r) => {
-                list.hold(Box::new(r.clone()));
-                pool + r.at
+    let found = title.and_then(|t| map().as_ref().and_then(|m| m.get(&t)).filter(|s| s.top).map(LastTop::from_structure));
+    if let Some(top) = found {
+        let res = top.keep_on(list, pool);
+        let replaced = {
+            let mut last = LAST_TOP.lock().unwrap_or_else(|e| e.into_inner());
+            if last.as_ref().is_some_and(|l| l.gpu == top.gpu) {
+                None
+            } else {
+                last.replace(top)
             }
-            None => pool,
         };
+        if let Some(old) = replaced {
+            crate::host::retire(old);
+        }
         count(hash, P_BOUND_HOST);
-        return Some((s.gpu, array));
+        return Some(res);
+    }
+    if let Some(prev) = LAST_TOP.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        static FALLBACK_ONCE: Once = Once::new();
+        FALLBACK_ONCE.call_once(|| {
+            tracing::debug!(
+                hash,
+                ?title,
+                "host ray tracing: missing TLAS view fell back to previous top level instead of empty structure"
+            );
+        });
+        let res = prev.keep_on(list, pool);
+        count(hash, P_BOUND_HOST);
+        return Some(res);
     }
     list.keep(&ready.empty);
     count(hash, P_BOUND_EMPTY);
@@ -1699,6 +1791,9 @@ struct Slots {
     by_handle: HashMap<u64, (u64, Option<Shown>)>,
     /// By title address, the newest top level whose build has finished: what a slot shows.
     built: HashMap<u64, Shown>,
+    /// Most recently built host top level, kept as fallback when a slot asks for an
+    /// unbuilt top-level address instead of dropping straight to an empty scene.
+    last_built: Option<Shown>,
 }
 
 // SAFETY: D3D12 objects are free-threaded.
@@ -1727,15 +1822,20 @@ static H: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 pub(crate) fn show(handle: u64, title: u64, at: D3D12_CPU_DESCRIPTOR_HANDLE) -> Option<ID3D12Resource> {
     let mut s = heap_slots();
     let s = s.get_or_insert_with(Slots::default);
-    let shown = s.built.get(&title).cloned().or_else(|| {
-        made().map(|r| Shown {
-            resource: r.empty.clone(),
-            // SAFETY: a live buffer.
-            gpu: unsafe { r.empty.GetGPUVirtualAddress() },
-            span: None,
-            holds: None,
-        })
-    });
+    let shown = s
+        .built
+        .get(&title)
+        .cloned()
+        .or_else(|| s.last_built.clone())
+        .or_else(|| {
+            made().map(|r| Shown {
+                resource: r.empty.clone(),
+                // SAFETY: a live buffer.
+                gpu: unsafe { r.empty.GetGPUVirtualAddress() },
+                span: None,
+                holds: None,
+            })
+        });
     let Some(shown) = shown else {
         H[H_UNREADY].fetch_add(1, Ordering::Relaxed);
         s.by_handle.insert(handle, (title, None));
@@ -1816,6 +1916,9 @@ impl Drop for Remake {
             let mut s = heap_slots();
             let s = s.get_or_insert_with(Slots::default);
             let gpu = shown.gpu;
+            if let Some(prev_last) = s.last_built.replace(shown.clone()) {
+                crate::host::retire(prev_last);
+            }
             if let Some(old) = s.built.insert(self.dest, shown) {
                 crate::host::retire(old);
             }
@@ -5012,7 +5115,17 @@ pub(crate) fn report(frames: f64) {
 
 #[cfg(test)]
 mod live_parts_tests {
-    use super::live_parts;
+    use super::{default_pool_mb, live_parts};
+
+    #[test]
+    fn default_pool_scales_with_adapter_vram() {
+        assert_eq!(default_pool_mb(0), 512);
+        assert_eq!(default_pool_mb(8 << 30), 512);
+        assert_eq!(default_pool_mb(10 << 30), 768);
+        assert_eq!(default_pool_mb(12 << 30), 768);
+        assert_eq!(default_pool_mb(16 << 30), 1024);
+        assert_eq!(default_pool_mb(24 << 30), 1024);
+    }
 
     #[test]
     fn live_parts_keeps_entry_arrays_aligned_and_filters_optional_holds() {
