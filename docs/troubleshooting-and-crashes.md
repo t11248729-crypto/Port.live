@@ -135,7 +135,7 @@ If your issue isn't solved above, bundle your logs safely in one click (this **a
    & "C:\path\to\Larp\bin\larp.exe" zip-logs
    ```
 2. Find the generated `larp-logs-<timestamp>.zip` inside **`Larp\logs\`**.
-3. Open a new issue at **[github.com/gamingwithhomie/larp/issues](https://github.com/gamingwithhomie/larp/issues)** and attach:
+3. Open a new issue at **[github.com/vishalbhardwaj-source/Port.live/issues](https://github.com/vishalbhardwaj-source/Port.live/issues)** and attach:
    - The `larp-logs-*.zip` file
    - Your **GPU model + VRAM**, **driver version**, **CPU**, and **RAM**
    - Whether you launched **`series-s.cmd`** or **`series-x.cmd`**

@@ -2049,7 +2049,7 @@ fn create() -> windows::core::Result<Host> {
                 tracing::warn!(
                     driver = %driver,
                     generation = generation.map_or("", crate::amdgen::AmdGen::name),
-                    "host device: the AMD driver is older than those larp-amd is tested with (it offers no byte offset views on this card; Adrenalin 26.11 does): update it (AMD Software: Adrenalin Edition). The RX 6000 workarounds stay off on this card"
+                    "host device: the AMD driver is older than those Port.live is tested with (it offers no byte offset views on this card; Adrenalin 26.11 does): update it (AMD Software: Adrenalin Edition). The RX 6000 workarounds stay off on this card"
                 );
             }
         }

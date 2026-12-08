@@ -10,7 +10,7 @@ body:
     id: build
     attributes:
       label: Build
-      description: The release you use (for example v2026.12.05-amd-4.1). BUILD.txt in the package names it.
+      description: The Port.live release or commit you use. BUILD.txt in the package names it.
     validations:
       required: true
   - type: input

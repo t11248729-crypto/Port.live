@@ -1,6 +1,6 @@
-# Changelog
+# Port.live Changelog
 
-Changes of this fork (`iceboerg00/larp-amd`) on top of [gamingwithhomie/larp](https://github.com/gamingwithhomie/larp).
+Changes in **Port.live** (`vishalbhardwaj-source/Port.live`) building on upstream compatibility layer releases.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [2026.12.06-amd-4.3-test1] – 2026-12-06 (pre-release)
