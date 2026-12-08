@@ -43,13 +43,13 @@ jobs:
         run: cargo test --workspace
 
       - name: Build release binary
-        run: cargo build --release -p larp
+        run: cargo build --release -p port
 
       - name: Stage release artifacts
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/shader-replace | Out-Null
-          Copy-Item target/release/larp.exe dist/larp.exe
+          Copy-Item target/release/port.exe dist/port.exe
           if (Test-Path target/shader-replace) {
             Copy-Item target/shader-replace/* dist/shader-replace/ -Recurse
           }

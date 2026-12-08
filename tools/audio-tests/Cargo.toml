@@ -1,5 +1,5 @@
 [package]
-name = "larp-audio-tests"
+name = "port-audio-tests"
 version = "0.0.0"
 edition = "2024"
 publish = false
@@ -8,7 +8,7 @@ publish = false
 [workspace]
 
 [dependencies]
-larp-formats = { path = "../../crates/larp-formats" }
+port-formats = { path = "../../crates/port-formats" }
 tracing = "0.1.44"
 
 [features]

@@ -24,7 +24,7 @@ While running: **F10** opens the graphics settings (the same as the launcher's G
 | 12 GB or more | Xbox Series X: the full picture |
 | 8–10 GB | Xbox Series S: lower detail, textures one level down |
 
-Laptops and PCs with a CPU's built-in graphics: in **Windows Settings → System → Display → Graphics**, set `bin\larp.exe` to **High performance**.
+Laptops and PCs with a CPU's built-in graphics: in **Windows Settings → System → Display → Graphics**, set `bin\port.exe` to **High performance**.
 
 ---
 
@@ -48,11 +48,11 @@ Every setting says what it does under it. Options that do nothing on your card a
 | Symptom | What to do |
 |---|---|
 | Crash while the shaders are built (RX 9000, `amdxc64.dll`) | Fixed in 4.6. Using an older build? Set **Problems → Shader wave width → 32**. |
-| Crash right after the shaders, or later: `exit -2005270523` (the graphics card lost) | Keep **Problems → GPU crash data** on: larp learns from the crash and the next start avoids it. Still happening? Send the logs. |
+| Crash right after the shaders, or later: `exit -2005270523` (the graphics card lost) | Keep **Problems → GPU crash data** on: port learns from the crash and the next start avoids it. Still happening? Send the logs. |
 | Short stutters while driving | **Problems → Pipeline wait → 8 ms** |
 | Map or pause menu stays blue (8 GB cards) | Fixed in 4.6; else set `stream_budget = default` in `options.ini` |
-| FSR frame generation stutters, flickers or shows black frames | **Problems → Frame generation pacing → larp**, and turn off AMD Adrenalin's global Anti-Lag for larp |
-| "memory allocation of ... bytes failed" | Set Windows' page file to "System managed" (larp needs about 11 GB) |
+| FSR frame generation stutters, flickers or shows black frames | **Problems → Frame generation pacing → port**, and turn off AMD Adrenalin's global Anti-Lag for port |
+| "memory allocation of ... bytes failed" | Set Windows' page file to "System managed" (port needs about 11 GB) |
 | RX 5000, Vega or GTX 10 cards | Not supported: mesh shaders are needed (RX 6000 / RTX 2000 or newer) |
 
 **Reporting a bug:** in the launcher press **"Zip logs for a report"** (your Windows user name is taken out) and attach the zip to an [issue](https://github.com/vishalbhardwaj-source/Port.live/issues), with your card, driver version, CPU, RAM and the console you play as.
@@ -66,16 +66,16 @@ Every setting says what it does under it. Options that do nothing on your card a
 Windows 10/11 x64, Rust (`rust-toolchain.toml` picks the version), Visual Studio 2022 C++ build tools and the Windows SDK (`dxc.exe`).
 
 ```powershell
-cargo build --release -p larp
+cargo build --release -p port
 ```
 
-Copy `target\release\larp.exe` into the `bin\` folder of a release package. Every `PORT_*` switch is listed in [docs/environment-variables.md](docs/environment-variables.md).
+Copy `target\release\port.exe` into the `bin\` folder of a release package. Every `PORT_*` switch is listed in [docs/environment-variables.md](docs/environment-variables.md).
 
 ---
 
 ## Credits and license
 
-- **[larp](https://github.com/larpcity/larp)** and **[gamingwithhomie/larp](https://github.com/gamingwithhomie/larp)**, with their contributors.
+- **[Port.live](https://github.com/vishalbhardwaj-source/Port.live)** and its contributors.
 - **[VIctory](https://github.com/Marvisak/VIctory)** by Marvisak and contributors, the base of the compatibility layer.
 - **[Darner](https://github.com/tyr0nsur/Darner)** (DualSense, button prompts, mouse camera) and **MrEikka/jaxe** (RX 6000 fixes).
 - Everyone contributing to **Port.live**: see the [contributors](https://github.com/vishalbhardwaj-source/Port.live/graphs/contributors) and each release's notes.

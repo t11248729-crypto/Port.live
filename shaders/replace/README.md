@@ -5,7 +5,7 @@ the translation (below, "From a translation"). Each file here,
 `<hash>.<stage>.hlsl`, compiles to `target/shader-replace/<hash>.<stage>.dxil`; every run uses the compiled
 container in place of the translator's code for that program. The layer finds that folder from its executable's
 place (or `shader-replace` beside it, a distribution's), and `PORT_SHADER_REPLACE=<folder, as a Windows path>`
-names another. The mechanism, the folder's lookup and what it checks: `crates/larp-gpu/src/shader_replace.rs`.
+names another. The mechanism, the folder's lookup and what it checks: `crates/port-gpu/src/shader_replace.rs`.
 
 - `<hash>`: the program's 16 lower-case hex digits as the layer's log prints them (`hash=` in "first bind",
   "shader translated").
@@ -40,7 +40,7 @@ s0..s-1 space0
 To see it before writing anything, put the translator's own output for the program in a folder of its own under the
 replacement's name (it is saved by `PORT_SHADER_SAVE=<dir>` as `<hash>.<stage>.dxil`) and translate the
 program's console container offline
-with that folder named: `PORT_SHADER_REPLACE=<folder> larp translate <hash>.<stage>.cdxil
+with that folder named: `PORT_SHADER_REPLACE=<folder> port translate <hash>.<stage>.cdxil
 --pipelines --list`. The translated program's DXIL, disassembled, shows how it
 reads each binding.
 
@@ -67,7 +67,7 @@ the program reads, the title's root parameter, its type and the dword within it:
 | `Other(260)` | the first thread group in x of this part of a dispatch: a 1-D dispatch of more than 65,535 groups runs in parts; add it to `SV_GroupID.x` |
 | `Other(261)` + k | not read: names the structure view whose host top level is bound at `t<248+k>` (a substituted walk's, or a declared one: "Ray tracing") |
 
-A dword not in the list is not filled. Constant numbers: `larp_shader::emit::USER_*`,
+A dword not in the list is not filled. Constant numbers: `port_shader::emit::USER_*`,
 `emit::sites::USER_RTAS`.
 
 ### Descriptors: the heaps, directly indexed
@@ -83,7 +83,7 @@ A dword not in the list is not filled. Constant numbers: `larp_shader::emit::USE
 - **A constant view of a table** is no descriptor of its own. Its dword in the list says where its constants
   lie, and they are read as raw bytes (`table_cbv(e, row)` in the files here, `e` the dword unclamped, `row`
   the 16-byte row): with the top bit set, in the heap view (a raw view of the title's graphics heap in place,
-  at the heap slot after the null slot that ends the title's slots, `larp_shader::emit::heap_view_slot`;
+  at the heap slot after the null slot that ends the title's slots, `port_shader::emit::heap_view_slot`;
   606,783 in a heap of 1,000,000 views) at the byte offset `e << 4`; otherwise at byte 0 of the raw view at
   heap slot `e`. A constant view the program picks from the heap by an index it computes is a constant buffer
   view at that slot, as before.
@@ -152,7 +152,7 @@ samplers from the console's sampler words. One the translation uses for comparis
 
 A host ray query traces `t<248+k> space1` (`k` 0 to 3), a root SRV the host binds at each dispatch to the host
 top level of one of the title's structure views (`crate::rt`; a view with no host structure gets an empty top
-level, a miss). The translation declares it only for a program listed in `crates/larp-shader/src/emit/sites.rs`
+level, a miss). The translation declares it only for a program listed in `crates/port-shader/src/emit/sites.rs`
 (`TABLE`) whose substitution of the walk succeeded. For any other program
 the replacement declares it, in `<hash>.<stage>.views` beside its source (copied beside the container by
 the build): one line per structure view,
@@ -184,7 +184,7 @@ RayQuery<RAY_FLAG_NONE> q; q.TraceRayInline(scene, flags, mask, ray); ...
 - A line `heap` says the replacement also traces structures it takes from the view heap by an index
   (`RaytracingAccelerationStructure s = ResourceDescriptorHeap[i]`). A title slot holding a structure view shows
   the host top level at that view's address there, or the empty top level while there is none
-  (`crates/larp-gpu/src/rt.rs`). Each bind of such a program keeps what those slots show for its list.
+  (`crates/port-gpu/src/rt.rs`). Each bind of such a program keeps what those slots show for its list.
   Index only slots the title wrote with a structure view: any other slot holds another kind of view. An index
   read from memory can name any slot, so test it first with `shows_structure` (`trace_shadow_rays.hlsli`): the
   slot's dword in `t253` (`view_shifts`) is `SHIFT_STRUCTURE` (0x80) only while the slot shows a host structure.
@@ -199,7 +199,7 @@ RayQuery<RAY_FLAG_NONE> q; q.TraceRayInline(scene, flags, mask, ray); ...
 ### The hit triangle's positions
 
 The host keeps, per host bottom level, a copy of its
-triangles' positions, and per host top level an instance array (`crates/larp-gpu/src/rt.rs`, `Range`).
+triangles' positions, and per host top level an instance array (`crates/port-gpu/src/rt.rs`, `Range`).
 A view declared with `positions` adds to the interface:
 
 - `u<248+k> space1`, the instance array of the top level bound at `t<248+k>`: dword i, for `InstanceIndex` i, is the
@@ -251,7 +251,7 @@ A program with a spilled user-data table is refused.
 
 Some files here are the translation itself turned into HLSL (dxil-spirv, SPIRV-Cross) with its bindings restored:
 `<hash>.compute.hlsl` and `<hash>.compute.views` for a program whose query sites the translator substitutes by
-host ray queries (an entry in `crates/larp-shader/src/emit/sites/table.rs`). Such a file reads the user data as
+host ray queries (an entry in `crates/port-shader/src/emit/sites/table.rs`). Such a file reads the user data as
 the translation without the entry numbers it, so it is for a build whose table no longer has the entry. The
 heap's clamps and the heap view's slot in it are this host's (null slot 999,999). Its header comment is the
 reading of the sites, and each `TraceRayInline` is marked with its site. In some, each waterfall loop of the
@@ -264,7 +264,7 @@ converted by hand, as `6d7fe7745ab9c6d8`'s was.
 ## Compiling
 
 The program's build compiles this folder into `target/shader-replace/` and copies the `.views` declarations
-and `.interface` files there (`apps/larp/build.rs`, which says when a file is compiled and with which
+and `.interface` files there (`apps/port/build.rs`, which says when a file is compiled and with which
 dxc and flags), so `cargo build` of the program is enough and a file that fails fails the build. A launch
 refuses a source changed since the build. One file by hand, into a folder of one's own:
 dxc with the build script's flags (validated, so the container's digest is set, and

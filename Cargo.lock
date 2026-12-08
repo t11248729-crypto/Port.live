@@ -206,19 +206,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
-name = "larp"
+name = "port"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
  "clap",
- "larp-core",
- "larp-game",
- "larp-hle",
- "larp-loader",
- "larp-pe",
- "larp-shader",
- "larp-tracy",
+ "port-core",
+ "port-game",
+ "port-hle",
+ "port-loader",
+ "port-pe",
+ "port-shader",
+ "port-tracy",
  "memchr",
  "tracing",
  "walkdir",
@@ -226,7 +226,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "larp-core"
+name = "port-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -235,16 +235,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "larp-formats"
+name = "port-formats"
 version = "0.1.0"
 
 [[package]]
-name = "larp-game"
+name = "port-game"
 version = "0.1.0"
 dependencies = [
- "larp-core",
- "larp-formats",
- "larp-loader",
+ "port-core",
+ "port-formats",
+ "port-loader",
  "memchr",
  "thiserror",
  "tracing",
@@ -253,17 +253,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "larp-gpu"
+name = "port-gpu"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
  "cc",
- "larp-core",
- "larp-formats",
- "larp-pipeline",
- "larp-shader",
- "larp-tracy",
+ "port-core",
+ "port-formats",
+ "port-pipeline",
+ "port-shader",
+ "port-tracy",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -274,17 +274,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "larp-hle"
+name = "port-hle"
 version = "0.1.0"
 dependencies = [
  "blake3",
- "larp-core",
- "larp-formats",
- "larp-game",
- "larp-gpu",
- "larp-loader",
- "larp-pe",
- "larp-tracy",
+ "port-core",
+ "port-formats",
+ "port-game",
+ "port-gpu",
+ "port-loader",
+ "port-pe",
+ "port-tracy",
  "opus-pure",
  "tracing",
  "windows-sys",
@@ -292,22 +292,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "larp-loader"
+name = "port-loader"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
  "iced-x86",
- "larp-core",
- "larp-pe",
- "larp-tracy",
+ "port-core",
+ "port-pe",
+ "port-tracy",
  "thiserror",
  "tracing",
  "windows-sys",
 ]
 
 [[package]]
-name = "larp-pe"
+name = "port-pe"
 version = "0.1.0"
 dependencies = [
  "object",
@@ -315,22 +315,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "larp-pipeline"
+name = "port-pipeline"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
- "larp-core",
- "larp-tracy",
+ "port-core",
+ "port-tracy",
  "tracing",
 ]
 
 [[package]]
-name = "larp-shader"
+name = "port-shader"
 version = "0.1.0"
 dependencies = [
  "blake3",
- "larp-tracy",
+ "port-tracy",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -341,7 +341,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "larp-tracy"
+name = "port-tracy"
 version = "0.1.0"
 dependencies = [
  "tracy-client",

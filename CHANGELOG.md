@@ -14,18 +14,18 @@ Test build for AMD Radeon RX 6000 (RDNA 2), on top of 2026.12.05-port_live-4.2. 
 - RX 6000: compute 3e28ebd6128bd351 (first-cutscene crash) has its heap indices marked non-uniform,
   on by default on RX 6000; `PORT_HEAP_NONUNIFORM` / `heap_nonuniform` to change the list (39da78c).
 - A second descriptor heap keeps its table until the GPU has run the list (22dd01b, from
-  gamingwithhomie/larp a3eef66).
+  Port.live a3eef66).
 - Unfilled indirect draw and mesh records run empty; direct mesh dispatches are capped (e670613,
-  from gamingwithhomie/larp 037e2b7).
-- Boat mission: no hang after the binoculars scene (a128ae1, from gamingwithhomie/larp PR #103).
+  from Port.live 037e2b7).
+- Boat mission: no hang after the binoculars scene (a128ae1, from Port.live PR #103).
 - Pipeline wait no longer drops one-time colour-table and skin draws (fea84bb, from
-  gamingwithhomie/larp c048b3a, #335).
+  Port.live c048b3a, #335).
 - The device-removed data is logged before a crash stops the game (464871e).
 
 ### Added
-- First-person view: F7 or the F10 menu (1337ebc, from gamingwithhomie/larp PR #86).
+- First-person view: F7 or the F10 menu (1337ebc, from Port.live PR #86).
 - F10 menu: mouse and keyboard (Darner) on and off (464871e).
-- Frame generation without the HUD in the generated frames (d2a20de, from gamingwithhomie/larp
+- Frame generation without the HUD in the generated frames (d2a20de, from Port.live
   PR #84); off by default in the package (`fg_hudless`) after a crash report (#56).
 - `PORT_DSP_GAIN` and `PORT_DSP_CONVOLVE=0` against crackling sound (e49298a).
 - Package: launcher options Pipeline wait, CPU cores, Shader compile threads; `options.ini` keys
@@ -35,7 +35,7 @@ Test build for AMD Radeon RX 6000 (RDNA 2), on top of 2026.12.05-port_live-4.2. 
 
 Back to the base that worked: **2026.12.05-port_live-3 with the RX 6000 fix of test build 3**. port_live-4 and
 port_live-4.1 (upstream v1.1.0 merged) left characters drawn as their hair alone for some players and are
-withdrawn; their changes come back one at a time once that is found. Built on gamingwithhomie/larp
+withdrawn; their changes come back one at a time once that is found. Built on Port.live
 v1.0.10.
 
 ### Fixed
@@ -55,7 +55,7 @@ v1.0.10.
 
 ## [2026.12.05-port_live-3] – 2026-12-05
 
-Same `larp.exe` as 2026.12.05-port_live-2; the package changes.
+Same `port.exe` as 2026.12.05-port_live-2; the package changes.
 
 ### Added
 - **`gpu_debug = on`** in `options.ini` (`PORT_D3D12_DRED=1`): for each list of commands the runtime
@@ -65,7 +65,7 @@ Same `larp.exe` as 2026.12.05-port_live-2; the package changes.
 
 ## [2026.12.05-port_live-2] – 2026-12-05
 
-Based on gamingwithhomie/larp up to **v1.0.10**.
+Based on Port.live up to **v1.0.10**.
 
 ### Added
 - **Darner mouse and keyboard** as an option (`darner_mouse = on` in `options.ini`, or `PORT_MNK=1`):
@@ -86,7 +86,7 @@ Based on gamingwithhomie/larp up to **v1.0.10**.
 ### Changed
 - **English is the default language.** The OS language only when asked for (`PORT_LANGUAGE=auto`);
   any language can still be picked in F10.
-- Merged gamingwithhomie/larp v1.0.7 to v1.0.10: water surface mosaic fix, letterbox/pillarbox on
+- Merged Port.live v1.0.7 to v1.0.10: water surface mosaic fix, letterbox/pillarbox on
   16:10, 21:9 and 32:9 monitors, faster pipeline prewarm, indexed DirectStorage checks, phone call
   audio, custom resolution fix, 7 UI languages, smoother built-in mouse look, stable shader cache keys
   across line endings.
@@ -102,7 +102,7 @@ Based on gamingwithhomie/larp up to **v1.0.10**.
   `port_live-test`, a port of VIctory-Belobug-port_live / Darner).
 
 ### Notes
-- Use the **complete ZIP**: `bin\larp.exe` belongs to the `bin\shader-replace` of the same package.
+- Use the **complete ZIP**: `bin\port.exe` belongs to the `bin\shader-replace` of the same package.
 - The first start translates every shader once (20 to 30 minutes).
 - Known: with frame generation on as a Series X, the HUD wobbles (it goes through the interpolation);
   as a Series S it does not.
@@ -110,7 +110,7 @@ Based on gamingwithhomie/larp up to **v1.0.10**.
 
 ## [2026.12.05-port_live-fix] – 2026-12-05
 
-Based on gamingwithhomie/larp `1c2a608` with its changes up to `d5656ef3`.
+Based on Port.live `1c2a608` with its changes up to `d5656ef3`.
 
 ### Fixed (AMD Radeon)
 - **Black picture:** the descriptor heap is 1,000,000 views on every card, as on NVIDIA. On AMD it was

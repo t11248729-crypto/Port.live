@@ -4,7 +4,7 @@
 #![allow(dead_code)]
 
 #[cfg(windows)]
-compile_error!("On Windows, run cargo test -p larp-hle modules::audio instead");
+compile_error!("On Windows, run cargo test -p port-hle modules::audio instead");
 
 #[derive(Debug)]
 pub struct HleExport {
@@ -66,7 +66,7 @@ pub mod Win32 {
     }
 }
 
-#[path = "../../../crates/larp-hle/src/modules/audio.rs"]
+#[path = "../../../crates/port-hle/src/modules/audio.rs"]
 mod audio;
 
 // One existing ABI test references the main workspace module path.

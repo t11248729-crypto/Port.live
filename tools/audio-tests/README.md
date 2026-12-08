@@ -1,10 +1,10 @@
 # Native audio tests
 
-This standalone crate imports the real `crates/larp-hle/src/modules/audio.rs`
-and `larp-formats` codec, allowing the audio tests to run on 64-bit macOS or
+This standalone crate imports the real `crates/port-hle/src/modules/audio.rs`
+and `port-formats` codec, allowing the audio tests to run on 64-bit macOS or
 Linux without the Windows renderer. Only HLE export registration, HRESULT
 constants, and the optional diagnostic sleep are stand-ins. On Windows, use
-`cargo test -p larp-hle modules::audio` in the main workspace instead.
+`cargo test -p port-hle modules::audio` in the main workspace instead.
 
 From the repository root:
 
@@ -44,7 +44,7 @@ The real Windows x64 HLE crate and its tests also passed cross-compilation
 checks with diagnostics enabled:
 
 ```sh
-cargo xwin check --locked -p larp-hle --tests \
+cargo xwin check --locked -p port-hle --tests \
   --target x86_64-pc-windows-msvc --features diagnostics
 ```
 
