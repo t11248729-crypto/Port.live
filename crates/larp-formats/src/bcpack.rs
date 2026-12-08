@@ -14,6 +14,9 @@
 
 use std::fmt;
 
+/// x86_64 only, like the rest of the workspace.
+mod avx2;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Error(pub &'static str);
 
@@ -40,7 +43,11 @@ const BUILTIN: &[u8] = include_bytes!("bcpack-tables.bin");
 /// What decides this decoder's output: its source and its tables. The
 /// storage module's store of decoded results is valid only for the decoder
 /// that filled it, and is emptied when either changes.
-pub const IDENTITY: [&[u8]; 2] = [include_bytes!("bcpack.rs"), BUILTIN];
+pub const IDENTITY: [&[u8]; 3] = [
+    include_bytes!("bcpack.rs"),
+    include_bytes!("bcpack/avx2.rs"),
+    BUILTIN,
+];
 
 /// Bytes of the table file (see [`Tables::parse`]).
 pub const TABLES_SIZE: usize = MODELS * BUCKETS * 2
@@ -96,6 +103,8 @@ pub struct Tables {
     bucket: Box<[[u8; 256]; MODELS]>,
     /// ceil(2^32 / freq): exact division for the offsets inside a bucket.
     recip: [[u64; BUCKETS]; MODELS],
+    /// The same per model in one block, for the AVX2 lanes.
+    models: Box<[avx2::ModelTable; MODELS]>,
     rank1: [u8; 256],
     rank3a: [u8; 64],
     rank3c: [u8; 256],
@@ -178,6 +187,7 @@ impl Tables {
                 *b = start[m][1..].iter().filter(|&&s| s <= first).count() as u8;
             }
         }
+        let models = avx2::models(&freq, &start);
         let rank1 = r.bytes();
         let rank3a = r.bytes();
         let rank3c = r.bytes();
@@ -262,6 +272,7 @@ impl Tables {
             start,
             bucket,
             recip,
+            models,
             rank1,
             rank3a,
             rank3c,
@@ -283,6 +294,12 @@ impl Tables {
 /// default: that reading differs from the console's decoder.
 pub fn old_bc7_reading() -> bool {
     std::env::var_os("PORT_BCPACK_OLD_BC7").is_some_and(|v| v == "1")
+}
+
+/// Which lanes [`decode`] runs: AVX2 where the CPU has it, else (or with
+/// `PORT_BCPACK_SCALAR=1`) scalar.
+pub fn lanes_in_use() -> &'static str {
+    if avx2::on() { "AVX2" } else { "scalar" }
 }
 
 /// Unpacks `src` (BC number `bc`, 1 and 3-7) into `dst`, whose length gives
@@ -308,8 +325,12 @@ pub fn decode(bc: u8, src: &[u8], dst: &mut [u8], tables: &Tables) -> Result<(),
     };
     let stride = widths.len() * per;
     let mut records = vec![0u8; blocks * stride];
-    let mut next = src.iter().copied();
-    lanes(tables, widths, per, blocks, |_| next.next(), &mut records)?;
+    if avx2::on() {
+        avx2::lanes(tables, widths, per, blocks, src, &mut records)?;
+    } else {
+        let mut next = src.iter().copied();
+        lanes(tables, widths, per, blocks, |_| next.next(), &mut records)?;
+    }
     let records = records.chunks_exact(stride);
     let out = dst.chunks_exact_mut(block);
     let t = tables;

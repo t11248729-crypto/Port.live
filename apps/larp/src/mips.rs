@@ -1684,11 +1684,13 @@ extern "system" fn init_loaded(texture: u64, map: u64) -> u64 {
         } else {
             let mut desc = Block::<56>::new();
             t.d3d_desc(&mut desc, tex + 0x38, bind);
+            let (rows, words) = row_dimensions(get::<u16>(tex + 0x38));
             Some(layer::hand_out_loaded(&layer::Loaded {
                 texture: tex,
                 desc: std::array::from_fn(|i| desc.get32(4 * i)),
                 memory: memory as usize,
                 size: u64::from(size),
+                row_prefix_len: (rows * words * 4) as usize,
             }))
         };
         // placement {0, 0, memory, count * stride}, dword +32 and byte +36 0.
@@ -2250,6 +2252,12 @@ static ROWS_MEMORY: LazyLock<std::sync::RwLock<HashMap<u64, std::sync::Arc<[u8]>
 /// The value that ends a row before its length (0x14404D959).
 const ROW_END: u32 = 0xFFFF_BBFF;
 
+/// The number of rows and words per row encoded in the title's width.
+fn row_dimensions(width: u16) -> (u32, u32) {
+    let shift = 8 - (width & 7);
+    (u32::from(width) >> shift, 1 << shift)
+}
+
 /// In place of `tex_rows_u32_read_from_memory_q(object)` 0x14404D770: the
 /// rows of dwords an archetype extension object keeps ({+0x20 capacity,
 /// +0x24 count, +0x28 rows of {count, count, values}}), read once per
@@ -2299,22 +2307,20 @@ extern "system" fn rows_from_memory(object: u64) {
         // 0x14404D81C: the first texture with a view other than the default
         // texture's, memory, and a width that gives a row.
         let default = get::<u64>(t.g(t.m.globals.default_view));
-        let (tex, width) = loop {
+        let (tex, rows, row_len) = loop {
             let tex = get::<usize>(list);
             if tex == 0 {
                 return;
             }
             list += 8;
             if get::<u64>(tex + 0x28) != default && get::<u64>(tex + 0x18) != 0 {
-                let width = u32::from(get::<u16>(tex + 0x38));
-                if width >> (8 - (width & 7)) != 0 {
-                    break (tex, width);
+                let (rows, words) = row_dimensions(get::<u16>(tex + 0x38));
+                if rows != 0 {
+                    break (tex, rows, words);
                 }
             }
         };
         // 0x14404D87B
-        let rows = width >> (8 - (width & 7));
-        let row_len = 0x100u32 >> (width & 7);
         if get::<u32>(o + 0x20) < rows {
             // 0x14404D89A: room for the rows.
             let room = t.call2(c.alloc_aligned, 8, u64::from(rows << 4));
@@ -2395,6 +2401,9 @@ extern "system" fn rows_from_memory(object: u64) {
 /// resource object, whose content the title's lists may have changed) is
 /// said by the layer and the title is stopped here.
 fn rows_memory(handle: u64, len: usize) -> std::sync::Arc<[u8]> {
+    if let Some(bytes) = layer::placed_row_prefix(handle, len) {
+        return bytes;
+    }
     if let Some(bytes) = ROWS_MEMORY.read().unwrap_or_else(|e| e.into_inner()).get(&handle)
         && bytes.len() >= len
     {
