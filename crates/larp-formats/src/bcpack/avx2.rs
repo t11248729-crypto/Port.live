@@ -1,4 +1,4 @@
-//! The lanes on AVX2 (off with `PORT_BCPACK_SCALAR=1`): the same schedule as
+//! The lanes on AVX2 (off with `BOGDY_BCPACK_SCALAR=1`): the same schedule as
 //! [`super::lanes`], with the lanes' state held in bit masks, rounds in
 //! which no lane can reach a fragment's end run without its checks, the
 //! round's input bytes scattered to the lanes with one shuffle and the
@@ -103,12 +103,12 @@ fn decode_symbol_model(mt: &ModelTable, x: u32) -> (u8, u32) {
 }
 
 /// Whether the AVX2 lanes run, read once: where the CPU has AVX2, unless
-/// `PORT_BCPACK_SCALAR=1` forces the scalar lanes.
+/// `BOGDY_BCPACK_SCALAR=1` forces the scalar lanes.
 pub(super) fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         std::is_x86_feature_detected!("avx2")
-            && !std::env::var_os("PORT_BCPACK_SCALAR").is_some_and(|v| v == "1")
+            && !std::env::var_os("BOGDY_BCPACK_SCALAR").is_some_and(|v| v == "1")
     })
 }
 

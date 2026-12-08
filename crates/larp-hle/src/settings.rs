@@ -53,69 +53,6 @@ struct Opt {
     /// The environment's value, when a variable fixes the option: its text
     /// and the number.
     env: Option<(String, f64)>,
-    /// Quality seed or floor applied when the option is left at default
-    /// ([`seeds`]).
-    seed: Option<Seed>,
-}
-
-/// A value put into a title field left at default: `value` itself, or with
-/// `floor` the title's own value but at least `value`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Seed {
-    value: f64,
-    floor: bool,
-}
-
-impl Seed {
-    fn resolve(self, title: Option<f64>) -> f64 {
-        match title {
-            Some(t) if self.floor => t.max(self.value),
-            _ => self.value,
-        }
-    }
-}
-
-/// Default quality seeds applied when left at default: at least High textures
-/// (`texture_quality>=2`), sharper vehicle LODs (`vehicle_lod_bias=0.5`),
-/// balanced medium shadows/reflections, and grass/long shadows off.
-const DEFAULT_SEEDS: &str = "vehicle_lod_bias=0.5,shadow_grass_shadows=0,texture_quality>=2,\
-                             directional_shadow_quality=1,local_shadow_quality=1,reflection_quality=1,shadow_long_shadows=0";
-
-/// Title fields seeded where the settings file leaves them at default:
-/// `PORT_TITLE_DEFAULTS=key=value,key>=value,...` (`>=` keeps a higher value
-/// of the title's), unset: [`DEFAULT_SEEDS`]; `0`, `off`, or empty: none.
-fn seeds(asked: Option<&str>) -> Vec<(&'static str, Seed)> {
-    let text = match asked.map(str::trim) {
-        None => DEFAULT_SEEDS,
-        Some(t) if t.is_empty() || t == "0" || t.eq_ignore_ascii_case("off") => return Vec::new(),
-        Some(t) => t,
-    };
-    let mut out = Vec::new();
-    for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-        let (key, value, floor) = match part.split_once(">=") {
-            Some((k, v)) => (k, v, true),
-            None => match part.split_once('=') {
-                Some((k, v)) => (k, v, false),
-                None => {
-                    tracing::warn!("settings: PORT_TITLE_DEFAULTS: `{part}` is not key=value, ignored");
-                    continue;
-                }
-            },
-        };
-        let key = key.trim();
-        let Some(def) = SETTINGS
-            .iter()
-            .find(|s| s.key == key && matches!(s.target, Target::Field { .. }))
-        else {
-            tracing::warn!("settings: PORT_TITLE_DEFAULTS: `{key}` is not a title field, ignored");
-            continue;
-        };
-        match value.trim().parse::<f64>() {
-            Ok(value) if value.is_finite() => out.push((def.key, Seed { value, floor })),
-            _ => tracing::warn!("settings: PORT_TITLE_DEFAULTS: `{part}` has no number, ignored"),
-        }
-    }
-    out
 }
 
 impl Opt {
@@ -154,9 +91,6 @@ impl Opt {
             None if self.def.key == "taa" && larp_gpu::dlss::external_active() && !keep_game_taa() => {
                 "default (0)".to_owned()
             }
-            None if let Some(seed) = self.seed => {
-                format!("default ({})", self.number(seed.resolve(self.title)))
-            }
             None => match self.title {
                 Some(v) => format!("title ({})", self.number(v)),
                 None => "title".to_owned(),
@@ -186,11 +120,6 @@ impl Opt {
             }
             None if self.def.key == "taa" && larp_gpu::dlss::external_active() && !keep_game_taa() => {
                 format!("{} (0)", larp_core::i18n::text("menu.value.default"))
-            }
-            None if let Some(seed) = self.seed => {
-                let default_word = larp_core::i18n::text("menu.value.default");
-                let label = display_choice(self.def.target, &self.number(seed.resolve(self.title)));
-                format!("{default_word} ({label})")
             }
             None => {
                 let title_word = larp_core::i18n::text("menu.value.title");
@@ -252,8 +181,6 @@ fn keep_game_taa() -> bool {
 fn effective_block_value(
     key: &str,
     explicit: Option<f64>,
-    seed: Option<Seed>,
-    title: Option<f64>,
     external_upscaler_active: bool,
     keep_taa: bool,
 ) -> Option<f64> {
@@ -263,7 +190,7 @@ fn effective_block_value(
     if key == "taa" && external_upscaler_active && !keep_taa {
         return Some(0.0);
     }
-    seed.map(|s| s.resolve(title))
+    None
 }
 
 fn state() -> std::sync::MutexGuard<'static, Option<State>> {
@@ -531,7 +458,6 @@ pub fn load(path: PathBuf) {
         }
     };
     let file = file::File::parse(&text);
-    let seeded = seeds(std::env::var("PORT_TITLE_DEFAULTS").ok().as_deref());
     let mut opts: Vec<Opt> = SETTINGS
         .iter()
         .map(|def| Opt {
@@ -541,7 +467,6 @@ pub fn load(path: PathBuf) {
             queued: None,
             title: None,
             env: env(def),
-            seed: seeded.iter().rev().find(|(k, _)| *k == def.key).map(|&(_, s)| s),
         })
         .collect();
     for line in file.strays() {
@@ -854,14 +779,7 @@ pub unsafe fn applying(block: *mut u8) {
         let Some(was) = (unsafe { get(block, o.def.target) }) else {
             continue;
         };
-        match effective_block_value(
-            o.def.key,
-            o.written(),
-            o.seed,
-            Some(was),
-            external_upscaler,
-            keep_taa,
-        ) {
+        match effective_block_value(o.def.key, o.written(), external_upscaler, keep_taa) {
             None => o.title = Some(was),
             Some(v) => {
                 if first {
@@ -968,8 +886,6 @@ pub unsafe fn asking(manager: usize) {
             && let Some(v) = effective_block_value(
                 o.def.key,
                 pick.map(|i| o.def.choices[i].value),
-                o.seed,
-                o.title,
                 external_upscaler,
                 keep_taa,
             )
@@ -1023,31 +939,16 @@ mod tests {
     #[test]
     fn taa_bypass_follows_external_upscaler_and_explicit_overrides() {
         // Default TAA is bypassed to 0 when an external upscaler (DLSS/FSR/DittoSR) is active.
-        assert_eq!(effective_block_value("taa", None, None, None, true, false), Some(0.0));
+        assert_eq!(effective_block_value("taa", None, true, false), Some(0.0));
         // Title's own upscaler leaves TAA untouched so the title's default (1) applies.
-        assert_eq!(effective_block_value("taa", None, None, None, false, false), None);
+        assert_eq!(effective_block_value("taa", None, false, false), None);
         // Explicit user choice (menu or options.ini) always wins over automatic bypass.
-        assert_eq!(effective_block_value("taa", Some(1.0), None, None, true, false), Some(1.0));
-        assert_eq!(effective_block_value("taa", Some(2.0), None, None, true, false), Some(2.0));
+        assert_eq!(effective_block_value("taa", Some(1.0), true, false), Some(1.0));
+        assert_eq!(effective_block_value("taa", Some(2.0), true, false), Some(2.0));
         // PORT_KEEP_GAME_TAA=1 opt-out preserves the title's TAA pass even with external upscaling.
-        assert_eq!(effective_block_value("taa", None, None, None, true, true), None);
-        // Other settings are unaffected when no seed is present.
-        assert_eq!(effective_block_value("sharpen", None, None, None, true, false), None);
-    }
-
-    #[test]
-    fn title_default_seeds_respect_floors_and_explicit_overrides() {
-        let s = seeds(None);
-        let tex = s.iter().find(|(k, _)| *k == "texture_quality").expect("texture_quality seed").1;
-        assert!(tex.floor);
-        assert_eq!(tex.resolve(Some(1.0)), 2.0);
-        assert_eq!(tex.resolve(Some(3.0)), 3.0);
-        assert_eq!(effective_block_value("texture_quality", None, Some(tex), Some(1.0), false, false), Some(2.0));
-        assert_eq!(effective_block_value("texture_quality", Some(0.0), Some(tex), Some(1.0), false, false), Some(0.0));
-
-        assert!(seeds(Some("0")).is_empty());
-        assert!(seeds(Some("off")).is_empty());
-        assert!(seeds(Some(" ")).is_empty());
+        assert_eq!(effective_block_value("taa", None, true, true), None);
+        // Other settings are unaffected.
+        assert_eq!(effective_block_value("sharpen", None, true, false), None);
     }
 
     #[test]
