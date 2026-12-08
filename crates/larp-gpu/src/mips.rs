@@ -1734,16 +1734,24 @@ impl Store {
     }
 }
 
-/// `PORT_KEPT_MIPS_MB=<n>`: the most the store keeps, in MiB; not set (or
-/// not a number), as much as the card's budget leaves ([`Store::trim`]).
+/// `PORT_KEPT_MIPS_MB=<n>`: the most the store keeps, in MiB; unset defaults
+/// to `256 MiB` on cards under 10 GiB VRAM so stale kept-mip heaps yield
+/// promptly, and unbounded up to the card's target ([`Store::trim`]) above.
 fn kept_cap() -> Option<u64> {
     static CAP: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     *CAP.get_or_init(|| {
-        let cap = parse_kept_cap(std::env::var("PORT_KEPT_MIPS_MB").ok().as_deref());
-        if let Some(bytes) = cap {
+        if let Some(bytes) = parse_kept_cap(std::env::var("PORT_KEPT_MIPS_MB").ok().as_deref()) {
             tracing::info!(mb = bytes >> 20, "kept mip levels: no more than this kept (PORT_KEPT_MIPS_MB)");
+            return Some(bytes);
         }
-        cap
+        let vram = crate::host::host().map_or(0, |h| h.adapter_memory());
+        if vram > 0 && vram < (10 << 30) {
+            let bytes = 256 << 20;
+            tracing::info!(mb = 256, "kept mip levels: capped at 256 MiB for < 10 GiB VRAM card");
+            Some(bytes)
+        } else {
+            None
+        }
     })
 }
 

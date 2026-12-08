@@ -244,8 +244,10 @@ fn put_back(kind: usize, heap: usize, mut at: u64, mut len: u64) {
             len += n;
         }
         h.free.insert(at, len);
+        let drop_spare = kind == Kind::Card as usize
+            && crate::cardmem::pressure() != crate::cardmem::Pressure::Normal;
         let other_empty = || pool.heaps.iter().enumerate().any(|(i, h)| i != heap && h.as_ref().is_some_and(Heap::empty));
-        if pool.heaps[heap].as_ref().is_some_and(Heap::empty) && other_empty() {
+        if pool.heaps[heap].as_ref().is_some_and(Heap::empty) && (drop_spare || other_empty()) {
             pool.heaps[heap].take()
         } else {
             None
@@ -254,6 +256,37 @@ fn put_back(kind: usize, heap: usize, mut at: u64, mut len: u64) {
     // Dropped outside the lock: the host's release of the heap.
     if let Some(h) = released {
         let place = if kind == Kind::Card as usize { crate::hostmem::Place::Card } else { crate::hostmem::Place::Pc };
+        crate::hostmem::heap_of_pieces_gone(place, HEAP);
+        COUNT[3].fetch_add(1, Ordering::Relaxed);
+        drop(h);
+    }
+}
+
+/// Releases empty spare 128 MiB heaps (Card always when called under VRAM
+/// pressure, and PC heaps too when `include_pc` is set for tight commit).
+pub(crate) fn trim_spares(include_pc: bool) {
+    let mut released: Vec<(crate::hostmem::Place, Heap)> = Vec::new();
+    {
+        let mut pools = pools();
+        for (kind, pool) in pools.iter_mut().enumerate() {
+            if kind != Kind::Card as usize && !include_pc {
+                continue;
+            }
+            let place = if kind == Kind::Card as usize {
+                crate::hostmem::Place::Card
+            } else {
+                crate::hostmem::Place::Pc
+            };
+            for slot in &mut pool.heaps {
+                if slot.as_ref().is_some_and(Heap::empty)
+                    && let Some(h) = slot.take()
+                {
+                    released.push((place, h));
+                }
+            }
+        }
+    }
+    for (place, h) in released {
         crate::hostmem::heap_of_pieces_gone(place, HEAP);
         COUNT[3].fetch_add(1, Ordering::Relaxed);
         drop(h);

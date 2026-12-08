@@ -84,6 +84,9 @@ impl Opt {
             None if self.def.target == Target::UpscalerScale => {
                 format!("default ({})", larp_gpu::dlss::default_scale_name())
             }
+            None if self.def.target == Target::TextureDetail => {
+                format!("default ({})", larp_gpu::cardmem::default_texture_detail_name())
+            }
             None if let Some(ours) = self.def.target.layer_default() => format!("default ({ours})"),
             None if self.def.key == "taa" && larp_gpu::dlss::external_active() && !keep_game_taa() => {
                 "default (0)".to_owned()
@@ -107,6 +110,9 @@ impl Opt {
                     }
                     Target::UpscalerScale => {
                         display_choice(self.def.target, larp_gpu::dlss::default_scale_name())
+                    }
+                    Target::TextureDetail => {
+                        display_choice(self.def.target, larp_gpu::cardmem::default_texture_detail_name())
                     }
                     _ => display_choice(self.def.target, ours),
                 };
@@ -331,7 +337,11 @@ fn ours(target: Target, value: Option<f64>) {
         Target::Exposure => larp_gpu::planes::ask_exposure(value.unwrap_or(0.0)),
         Target::Borderless => larp_gpu::ask_borderless(value.map(|v| v >= 0.5)),
         Target::FrameGenerator => larp_gpu::dlssfg::ask_generator(value.map(|v| v as u32)),
-        Target::TextureDetail => larp_gpu::cardmem::ask_texture_drop(value.unwrap_or(0.0) as u32),
+        Target::TextureDetail => {
+            larp_gpu::cardmem::ask_texture_drop(
+                value.map(|v| v as u32).unwrap_or_else(larp_gpu::cardmem::default_texture_drop),
+            );
+        }
         Target::FirstPerson => crate::firstperson::set(value == Some(1.0)),
         Target::DarnerMouse => crate::modules::gameinput::mnk::set_enabled(value == Some(1.0)),
         Target::Language => {

@@ -1750,6 +1750,39 @@ pub(crate) fn private_resident() -> u64 {
     c.pagefile as u64
 }
 
+/// The process's current and peak commit charge in bytes (`PagefileUsage`,
+/// `PeakPagefileUsage` from `K32GetProcessMemoryInfo`).
+pub(crate) fn process_commit() -> (u64, u64) {
+    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    let mut c = PROCESS_MEMORY_COUNTERS {
+        cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: our own process and a sized structure.
+    if unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) } != 0 {
+        (c.PagefileUsage as u64, c.PeakPagefileUsage as u64)
+    } else {
+        (0, 0)
+    }
+}
+
+/// System-wide `(commit_total, commit_limit)` in bytes from `K32GetPerformanceInfo`.
+pub(crate) fn system_commit() -> Option<(u64, u64)> {
+    use windows_sys::Win32::System::ProcessStatus::{K32GetPerformanceInfo, PERFORMANCE_INFORMATION};
+    // SAFETY: plain data the call fills in.
+    let mut info: PERFORMANCE_INFORMATION = unsafe { std::mem::zeroed() };
+    info.cb = std::mem::size_of::<PERFORMANCE_INFORMATION>() as u32;
+    // SAFETY: a sized structure.
+    if unsafe { K32GetPerformanceInfo(&mut info, info.cb) } == 0 {
+        return None;
+    }
+    let page = info.PageSize as u64;
+    let total = (info.CommitTotal as u64).checked_mul(page)?;
+    let limit = (info.CommitLimit as u64).checked_mul(page)?;
+    Some((total, limit))
+}
+
 /// What the runtime does when the host GPU fails for good: report it like a
 /// crash and end the run. The console has no such state, and carrying on
 /// draws nothing at seconds per frame.
@@ -2064,7 +2097,42 @@ fn create() -> windows::core::Result<Host> {
                 "shader translation: a pixel program's discard exits are made one exit (PORT_DEFER_DISCARDS)"
             );
         }
-        tracing::info!("host device: D3D12 device made");
+        let vram_bytes = adapter
+            .as_ref()
+            .and_then(|a| a.GetDesc1().ok())
+            .map_or(0, |d| d.DedicatedVideoMemory as u64);
+        let small_vram = vram_bytes > 0 && vram_bytes < (10 << 30);
+        let profile = if small_vram {
+            "8 GB / <10 GiB"
+        } else if vram_bytes >= (16 << 30) {
+            "16 GB+"
+        } else if vram_bytes > 0 {
+            "10-15 GB"
+        } else {
+            "unknown"
+        };
+        tracing::info!(
+            vram_mb = vram_bytes >> 20,
+            profile,
+            console = crate::console::current().name(),
+            upscaler_scale_default = if small_vram { "performance" } else { "quality" },
+            texture_detail_default = if small_vram && crate::console::current() != crate::console::Console::SeriesS {
+                "1 level down"
+            } else {
+                "full"
+            },
+            rt_positions_default_mb = if vram_bytes >= (16 << 30) {
+                1024
+            } else if vram_bytes >= (10 << 30) {
+                768
+            } else if small_vram {
+                256
+            } else {
+                512
+            },
+            alias_pool_share = small_vram,
+            "host device: D3D12 device made (automatic VRAM profile; explicit settings/env override)"
+        );
         Ok(Host {
             device,
             queues: [queue, compute],

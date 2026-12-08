@@ -45,6 +45,10 @@ Set these in `Larp\bin\launch.ps1` (or in your shell before running `larp.exe ru
 | `PORT_HDR` | `auto`, `0`, `1` | `auto` | Auto-enables native HDR10 (`DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020`) when Windows HDR is active on the window's monitor (`0` disables, `1` forces check). |
 | `PORT_HDR_MAX_NITS` | `200..10000` | EDID | Overrides display peak luminance reported to the title in HDR10 mode. |
 | `PORT_HDR_PAPER_WHITE` | `80..500` | `150` | SDR HUD / UI brightness in nits when `PORT_HDR=1`. |
+| `PORT_RT` | `0`, `1` | `1` | Enables host ray tracing (`0` skips RT BVH structures and the positions pool, saving VRAM on 8 GB cards). |
+| `PORT_RT_POSITIONS_MB` | `1..4095` | `256` (<10 GB), `768` (10–15 GB), `1024` (16+ GB) | Ray-tracing hit-triangle positions pool size in MiB. |
+| `PORT_TEXTURE_DROP` | `0`, `1`, `2` | `1` (<10 GB Series X), else `0` | Streamed texture tier reduction when `texture_detail` is left at default. |
+| `PORT_KEPT_MIPS_MB` | `<MB>` | `256` (<10 GB), else budget-limited | Cap on kept mip-cache memory in MiB before eviction. |
 | `PORT_MFG_UNLOCKER` | `0`, `1` *(or `true`, `on`)* | `0` | Enables the built-in native MFG unlocker (`2x`–`6x` on RTX 40 Ada with DLSS-G 310.7+ and RTX 50 Blackwell; also the `F10` **Start → MFG Unlocker** row) and loads `winmm.dll` / `MFGUnlocker.dll` from `mfg\` before D3D12/NGX init if present (for RTX 30/20-series GPUs). When an external DLL is used and `PORT_FG_BACKEND` is unset, `streamline` is picked automatically if `sl.interposer.dll`, `sl.common.dll`, `sl.dlss_g.dll`, `sl.reflex.dll`, and `sl.pcl.dll` are found (see `PORT_STREAMLINE_DIR`). |
 | `PORT_MFG_UNLOCKER_DLL` | `<path>` | unset | Explicit path to an external MFG Unlocker DLL (`winmm.dll` or `MFGUnlocker.dll`). |
 

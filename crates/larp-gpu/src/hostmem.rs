@@ -165,11 +165,21 @@ static BYTES: [[AtomicU64; 2]; N] = [const { [const { AtomicU64::new(0) }; 2] };
 /// `crate::heaps`' heaps by place, and the bytes of their pieces taken.
 static HEAPS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 static IN_HEAPS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+/// Peak bytes observed by pool/place and total (Card / Pc).
+static PEAK_POOLS: [[AtomicU64; 2]; N] = [const { [const { AtomicU64::new(0) }; 2] }; N];
+static PEAK_TOTAL: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+static PEAK_VRAM: AtomicU64 = AtomicU64::new(0);
+static PEAK_RAM: AtomicU64 = AtomicU64::new(0);
 /// Objects that took no private data, so are not counted (said once).
 static UNTAGGED: AtomicU64 = AtomicU64::new(0);
 
+fn update_max(slot: &AtomicU64, value: u64) {
+    slot.fetch_max(value, Ordering::Relaxed);
+}
+
 fn add(pool: Pool, place: Place, bytes: u64) {
-    BYTES[pool as usize][place as usize].fetch_add(bytes, Ordering::Relaxed);
+    let now = BYTES[pool as usize][place as usize].fetch_add(bytes, Ordering::Relaxed) + bytes;
+    update_max(&PEAK_POOLS[pool as usize][place as usize], now);
 }
 
 fn sub(pool: usize, place: usize, bytes: u64) {
@@ -338,8 +348,30 @@ pub(crate) fn now() -> Account {
     let [heaps, taken] = crate::texheap::bytes().unwrap_or_default();
     let streamed_free = heaps.saturating_sub(taken);
     pools[Pool::Streamed as usize][Place::Card as usize] += taken;
+    update_max(
+        &PEAK_POOLS[Pool::Streamed as usize][Place::Card as usize],
+        pools[Pool::Streamed as usize][Place::Card as usize],
+    );
     free[Place::Card as usize] += streamed_free;
-    Account { pools, free, streamed_free }
+    let account = Account { pools, free, streamed_free };
+    update_max(&PEAK_TOTAL[Place::Card as usize], account.total(Place::Card));
+    update_max(&PEAK_TOTAL[Place::Pc as usize], account.total(Place::Pc));
+    account
+}
+
+/// Records observed process RAM and system-reported VRAM peaks, returning
+/// `(peak_vram_bytes, peak_ram_bytes)`.
+pub(crate) fn record_system_peaks(vram_used: Option<u64>, ram_used: u64) -> (u64, u64) {
+    if let Some(vram) = vram_used {
+        update_max(&PEAK_VRAM, vram);
+    }
+    update_max(&PEAK_RAM, ram_used);
+    (PEAK_VRAM.load(Ordering::Relaxed), PEAK_RAM.load(Ordering::Relaxed))
+}
+
+/// Peak bytes observed by the layer for `(card_total, pc_total)`.
+pub(crate) fn layer_peaks() -> (u64, u64) {
+    (PEAK_TOTAL[Place::Card as usize].load(Ordering::Relaxed), PEAK_TOTAL[Place::Pc as usize].load(Ordering::Relaxed))
 }
 
 /// The title's write-combined heap's allocator object, 0 until named
@@ -380,10 +412,19 @@ static OVER: AtomicBool = AtomicBool::new(false);
 /// Once a second (the frame line's): writes the account's line every
 /// [`EVERY`], and at once when the card's use first passes its budget.
 pub(crate) fn second() {
+    let groups = crate::host::host().and_then(|h| h.video_memory_groups());
+    let ram = crate::host::private_resident();
+    let (peak_vram, peak_ram) = record_system_peaks(groups.map(|[own, _]| own[1]), ram);
+    let _ = (peak_vram, peak_ram);
+    // Under hard VRAM pressure or tight system commit (< 4 GiB headroom),
+    // release any idle spare 128 MiB buffer heaps without affecting fidelity.
+    let low_commit = crate::host::commit_headroom_bytes().is_some_and(|h| h < (4 << 30));
+    if crate::cardmem::pressure() == crate::cardmem::Pressure::Hard || low_commit {
+        crate::heaps::trim_spares(low_commit);
+    }
     if !tracing::enabled!(tracing::Level::DEBUG) { return; }
     let start = *START.get_or_init(Instant::now);
     let now = start.elapsed().as_millis() as u64;
-    let groups = crate::host::host().and_then(|h| h.video_memory_groups());
     let over = groups.is_some_and(|[own, _]| own[1] > own[0]);
     let was_over = OVER.swap(over, Ordering::Relaxed);
     let passed = over && !was_over;
@@ -415,6 +456,16 @@ fn line(groups: Option<[[u64; 4]; 2]>, passed: bool) {
             .join(", ")
     };
     let card = a.total(Place::Card);
+    let (peak_card, peak_pc) = layer_peaks();
+    let (proc_commit, proc_peak_commit) = crate::host::process_commit();
+    let sys_commit = crate::host::system_commit().map_or_else(String::new, |(tot, lim)| {
+        format!(", system commit {} / {} MB", mb(tot), mb(lim))
+    });
+    let commit_info = format!(
+        "; process commit {} MB (peak {} MB){sys_commit}",
+        mb(proc_commit),
+        mb(proc_peak_commit)
+    );
     let system = groups.map_or_else(
         || "the system reports no figures".to_owned(),
         |[own, shared]| {
@@ -431,17 +482,20 @@ fn line(groups: Option<[[u64; 4]; 2]>, passed: bool) {
         },
     );
     tracing::debug!(
-        "the layer's memory on the host device, MB{}: on the card {}: {}; free in the layer's heaps there {} (of it in the \
-         streamed textures' heaps {}); in the PC's memory {}: {}; free in the layer's heaps there {}; {}{}{}{}",
+        "the layer's memory on the host device, MB{}: on the card {} (peak {}): {}; free in the layer's heaps there {} (of it in the \
+         streamed textures' heaps {}); in the PC's memory {} (peak {}): {}; free in the layer's heaps there {}; {}{}{}{}{}",
         if passed { ", as the card's use passes its budget" } else { "" },
         mb(card),
+        mb(peak_card),
         list(Place::Card),
         mb(a.free[0]),
         mb(a.streamed_free),
         mb(a.total(Place::Pc)),
+        mb(peak_pc),
         list(Place::Pc),
         mb(a.free[1]),
         system,
+        commit_info,
         match title_wc_heap_use() {
             Some([used, size, largest]) if size > 0 => format!(
                 "; the title's write-combined heap: {} of {} handed out, its largest allocation {}{}",

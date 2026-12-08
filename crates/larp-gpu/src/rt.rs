@@ -109,17 +109,39 @@ use crate::askwhy::{Ask, Who};
 use crate::host::{HostList, host, transition};
 use crate::sparse::{Class, Span, Sparse};
 
-/// Default positions pool size by dedicated adapter VRAM: keep 512 MiB under
-/// 10 GiB (safe on 8 GB cards), 768 MiB on 10-15 GiB cards, and 1024 MiB at
-/// 16 GiB+.
+/// Default positions pool size by dedicated adapter VRAM: `256 MiB` on cards
+/// under 10 GiB (saving 256 MiB on 8 GB cards), `512 MiB` when unknown, `768 MiB`
+/// on 10-15 GiB cards, and `1024 MiB` at 16 GiB+.
 fn default_pool_mb(vram_bytes: u64) -> u64 {
     if vram_bytes >= (16 << 30) {
         1024
     } else if vram_bytes >= (10 << 30) {
         768
+    } else if vram_bytes > 0 {
+        256
     } else {
         POOL_MB
     }
+}
+
+fn parse_rt_enabled(value: Option<&str>) -> bool {
+    !matches!(
+        value.map(str::trim).unwrap_or_default().to_ascii_lowercase().as_str(),
+        "0" | "off" | "false" | "no"
+    )
+}
+
+/// Whether host ray tracing is enabled (`PORT_RT=0|off|false|no` disables all
+/// RT structure and positions-pool allocations).
+pub fn rt_enabled() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        let on = parse_rt_enabled(std::env::var("PORT_RT").ok().as_deref());
+        if !on {
+            tracing::info!("host ray tracing: disabled via PORT_RT=0 (skipping RT structure & pool allocations)");
+        }
+        on
+    })
 }
 
 /// The pool's size, `PORT_RT_POSITIONS_MB` (MiB, 1 to 4095: a pool offset is a dword),
@@ -216,7 +238,7 @@ static READY: OnceLock<Option<Ready>> = OnceLock::new();
 /// memory's detour: no lock of the layer is held there, and making it runs a list of ours);
 /// `None` without the builder's hooks or below ray-tracing tier 1.1.
 fn ready() -> Option<&'static Ready> {
-    if !crate::bvh::hooked() {
+    if !crate::bvh::hooked() || !rt_enabled() {
         return None;
     }
     READY
@@ -5115,16 +5137,26 @@ pub(crate) fn report(frames: f64) {
 
 #[cfg(test)]
 mod live_parts_tests {
-    use super::{default_pool_mb, live_parts};
+    use super::{default_pool_mb, live_parts, parse_rt_enabled};
 
     #[test]
     fn default_pool_scales_with_adapter_vram() {
         assert_eq!(default_pool_mb(0), 512);
-        assert_eq!(default_pool_mb(8 << 30), 512);
+        assert_eq!(default_pool_mb(8 << 30), 256);
         assert_eq!(default_pool_mb(10 << 30), 768);
         assert_eq!(default_pool_mb(12 << 30), 768);
         assert_eq!(default_pool_mb(16 << 30), 1024);
         assert_eq!(default_pool_mb(24 << 30), 1024);
+    }
+
+    #[test]
+    fn rt_enabled_parses_disable_flags() {
+        assert!(parse_rt_enabled(None));
+        assert!(parse_rt_enabled(Some("")));
+        assert!(parse_rt_enabled(Some("1")));
+        assert!(!parse_rt_enabled(Some("0")));
+        assert!(!parse_rt_enabled(Some(" off ")));
+        assert!(!parse_rt_enabled(Some("false")));
     }
 
     #[test]

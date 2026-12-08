@@ -60,7 +60,7 @@ struct Arena {
 
 /// A user's arenas.
 pub(crate) struct Staging {
-    arenas: Vec<Arena>,
+    arenas: Vec<Option<Arena>>,
     /// The arena pieces are cut from now.
     current: Option<usize>,
     /// The name its arenas are given on the host.
@@ -81,6 +81,25 @@ impl Staging {
         Staging { arenas: Vec::new(), current: None, name, made }
     }
 
+    /// Releases finished idle arenas, keeping at most `keep_spares` spare
+    /// arenas besides `current`.
+    fn trim_idle(&mut self, keep_spares: usize, finished: u64) {
+        let mut kept = 0usize;
+        for (i, slot) in self.arenas.iter_mut().enumerate() {
+            if Some(i) == self.current {
+                continue;
+            }
+            let idle = slot.as_ref().is_some_and(|a| a.waiting == 0 && a.sent_in <= finished);
+            if idle {
+                if kept < keep_spares {
+                    kept += 1;
+                } else {
+                    *slot = None;
+                }
+            }
+        }
+    }
+
     /// Upload memory for `len` bytes: from an arena, or a buffer of its own
     /// over [`ARENA_PIECE_MOST`]. Makes nothing: where that takes upload
     /// memory not yet made, what is wanted, which the caller makes with its
@@ -92,19 +111,26 @@ impl Staging {
             return Err(want(true));
         }
         let piece = len.max(1).next_multiple_of(16);
-        if self.current.is_none_or(|i| self.arenas[i].used + piece > ARENA) {
+        let need_new = self
+            .current
+            .is_none_or(|i| self.arenas[i].as_ref().is_none_or(|a| a.used + piece > ARENA));
+        if need_new {
             let finished = crate::host::finished();
             let current = self.current;
-            let free = self
-                .arenas
-                .iter()
-                .enumerate()
-                .position(|(i, a)| Some(i) != current && a.waiting == 0 && a.sent_in <= finished);
+            let free = self.arenas.iter().enumerate().position(|(i, slot)| {
+                Some(i) != current
+                    && slot.as_ref().is_some_and(|a| a.waiting == 0 && a.sent_in <= finished)
+            });
             let Some(i) = free else {
                 return Err(want(false));
             };
-            self.arenas[i].used = 0;
+            if let Some(a) = self.arenas[i].as_mut() {
+                a.used = 0;
+            }
             self.current = Some(i);
+            // Release any extra finished idle arenas from prior loading spikes
+            // (keep at most 1 spare arena).
+            self.trim_idle(1, finished);
         }
         Ok(self.cut_current(piece))
     }
@@ -127,10 +153,20 @@ impl Staging {
         if len > ARENA_PIECE_MOST {
             return Err(made);
         }
-        self.arenas.push(Arena { buffer: made.buffer, data: made.data, used: 0, waiting: 0, sent_in: 0 });
+        let arena = Arena { buffer: made.buffer, data: made.data, used: 0, waiting: 0, sent_in: 0 };
+        let idx = if let Some(empty) = self.arenas.iter().position(Option::is_none) {
+            self.arenas[empty] = Some(arena);
+            empty
+        } else {
+            self.arenas.push(Some(arena));
+            self.arenas.len() - 1
+        };
         let piece = len.max(1).next_multiple_of(16);
-        if self.current.is_none_or(|i| self.arenas[i].used + piece > ARENA) {
-            self.current = Some(self.arenas.len() - 1);
+        if self
+            .current
+            .is_none_or(|i| self.arenas[i].as_ref().is_none_or(|a| a.used + piece > ARENA))
+        {
+            self.current = Some(idx);
         }
         Ok(self.cut_current(piece))
     }
@@ -153,7 +189,7 @@ impl Staging {
     /// room for it.
     fn cut_current(&mut self, piece: u64) -> Piece {
         let i = self.current.expect("an arena with room is current");
-        let a = &mut self.arenas[i];
+        let a = self.arenas[i].as_mut().expect("current arena is present");
         let at = a.used;
         a.used += piece;
         a.waiting += 1;
@@ -165,8 +201,9 @@ impl Staging {
     /// submission `number`: the arena is used again once that one has
     /// finished. Nothing for a buffer of its own.
     pub(crate) fn taken(&mut self, arena: Option<usize>, number: u64) {
-        if let Some(i) = arena {
-            let a = &mut self.arenas[i];
+        if let Some(i) = arena
+            && let Some(a) = self.arenas.get_mut(i).and_then(Option::as_mut)
+        {
             a.waiting = a.waiting.saturating_sub(1);
             a.sent_in = a.sent_in.max(number);
         }

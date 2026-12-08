@@ -174,6 +174,41 @@ fn look() -> (Option<Figures>, u64) {
     (l.figures, l.heaps)
 }
 
+/// Staged VRAM pressure levels based on DXGI `QueryVideoMemoryInfo` budget,
+/// used to shed optional caches and spare heaps without reducing graphic
+/// fidelity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pressure {
+    /// Under 85% of budget.
+    Normal,
+    /// 85%–95% of budget: shed optional caches and spill placeable pools.
+    Soft,
+    /// >= 95% of budget or past `Figures::target()`: aggressively trim all
+    /// droppable caches and spare heaps.
+    Hard,
+}
+
+/// Current staged VRAM pressure.
+pub(crate) fn pressure() -> Pressure {
+    let Some(f) = figures() else {
+        return Pressure::Normal;
+    };
+    pressure_for(f)
+}
+
+fn pressure_for(f: Figures) -> Pressure {
+    if f.budget == 0 {
+        return Pressure::Normal;
+    }
+    if f.used >= (f.budget / 100) * 95 || f.used > f.target() {
+        Pressure::Hard
+    } else if f.used >= (f.budget / 100) * 85 {
+        Pressure::Soft
+    } else {
+        Pressure::Normal
+    }
+}
+
 /// The card's memory as the layer goes by it this frame; `None`: the
 /// system reports no figures.
 pub(crate) fn figures() -> Option<Figures> {
@@ -200,9 +235,39 @@ pub fn ask_texture_drop(levels: u32) {
     }
 }
 
-/// The most levels [`ask_texture_drop`] takes: the bands are four, and the
+/// Most levels [`ask_texture_drop`] takes: the bands are four, and the
 /// coarsest stays.
 const MOST_TEXTURE_DROP: u32 = 2;
+
+fn default_texture_drop_for(vram_bytes: u64, series_s: bool, env_override: Option<&str>) -> u32 {
+    if let Some(n) = env_override.and_then(|s| s.trim().parse::<u32>().ok()) {
+        return n.min(MOST_TEXTURE_DROP);
+    }
+    if vram_bytes > 0 && vram_bytes < (10 << 30) && !series_s {
+        1
+    } else {
+        0
+    }
+}
+
+/// Default streamed-texture tier reduction when `texture_detail` is left at
+/// `default`: `PORT_TEXTURE_DROP` (`0..=2`), else `1 level down` on cards
+/// under 10 GiB VRAM running the Series X profile, and `0` (`full`) elsewhere.
+pub fn default_texture_drop() -> u32 {
+    let vram = crate::host::host().map_or(0, |h| h.adapter_memory());
+    let series_s = crate::console::current() == crate::console::Console::SeriesS;
+    let env = std::env::var("PORT_TEXTURE_DROP").ok();
+    default_texture_drop_for(vram, series_s, env.as_deref())
+}
+
+/// Name of [`default_texture_drop`] matching `Target::TextureDetail` choices.
+pub fn default_texture_detail_name() -> &'static str {
+    match default_texture_drop() {
+        1 => "1 level down",
+        2 => "2 levels down",
+        _ => "full",
+    }
+}
 
 /// The levels below the title's choice; read at every band the title
 /// chooses.
@@ -351,4 +416,21 @@ pub(crate) fn line(a: &crate::hostmem::Account, kept: u64) -> String {
         c[PLACED_SMALL],
         mb(c[PLACED_SMALL_SAVED]),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::default_texture_drop_for;
+
+    #[test]
+    fn texture_drop_defaults_to_one_level_under_10gb_series_x() {
+        const GIB: u64 = 1024 * 1024 * 1024;
+        assert_eq!(default_texture_drop_for(8 * GIB, false, None), 1);
+        assert_eq!(default_texture_drop_for(8 * GIB, true, None), 0);
+        assert_eq!(default_texture_drop_for(12 * GIB, false, None), 0);
+        assert_eq!(default_texture_drop_for(0, false, None), 0);
+        assert_eq!(default_texture_drop_for(8 * GIB, false, Some("0")), 0);
+        assert_eq!(default_texture_drop_for(12 * GIB, false, Some("2")), 2);
+        assert_eq!(default_texture_drop_for(12 * GIB, false, Some("9")), 2);
+    }
 }
